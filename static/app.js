@@ -2149,6 +2149,179 @@
   /* Pada formulir bertanda data-jaga-ubah: meninggalkan halaman sesudah
      mengubah sesuatu memunculkan pertanyaan bawaan peramban. Menyimpan
      (mengirim formulirnya) tentu tidak ditanya. */
+  /* ------------- salin isian kartu dari berkas lain ------------- */
+  /* Tombol [data-salin-buka] di judul kartu formulir berkas. Berkas sumbernya
+     dipilih dari /berkas/salin/daftar; halamannya (/berkas/<id>) dibaca dan
+     kartu ber-data-salin-kartu yang sama diambil isiannya — nama medannya
+     pasti sama karena dirakit fungsi yang sama. Baris dinamis (pihak lain,
+     riwayat, dokumen, pendapat) diganti seluruhnya. Isian di
+     data-salin-kecuali tidak disentuh. Belum tersimpan sebelum Simpan. */
+  function pasangSalin() {
+    var form = document.getElementById("form-berkas");
+    if (!form || !form.querySelector("[data-salin-buka]")) return;
+    var kecuali = (form.dataset.salinKecuali || "").split(/\s+/);
+    var kini = (form.getAttribute("action").match(/\/berkas\/(\d+)$/) || [])[1];
+    var daftar = null;
+
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      });
+    }
+    function picu(el, jenis) { el.dispatchEvent(new Event(jenis, { bubbles: true })); }
+    function dalamDinamis(el) { return el.closest("[data-dinamis]") || el.closest("template"); }
+
+    function muatDaftar() {
+      if (!daftar) {
+        daftar = fetch("/berkas/salin/daftar", { credentials: "same-origin" })
+          .then(function (r) {
+            if (!r.ok) throw new Error("Daftar berkas tidak bisa dimuat.");
+            return r.json();
+          })
+          .then(function (xs) { return xs.filter(function (x) { return String(x.id) !== kini; }); });
+        daftar.catch(function () { daftar = null; });
+      }
+      return daftar;
+    }
+
+    function ambilKartu(id, kunci) {
+      return fetch("/berkas/" + id, { credentials: "same-origin" }).then(function (r) {
+        if (r.status === 403) throw new Error("Anda tidak boleh melihat berkas itu.");
+        if (!r.ok || r.redirected) throw new Error("Berkas " + id + " tidak ditemukan.");
+        return r.text();
+      }).then(function (html) {
+        var dok = new DOMParser().parseFromString(html, "text/html");
+        return dok.querySelector('[data-salin-kartu="' + kunci + '"]');
+      });
+    }
+
+    function salinIsian(kartu, sumber) {
+      var n = 0;
+      sumber.querySelectorAll("[data-dinamis]").forEach(function (wS) {
+        var wK = kartu.querySelector('[data-dinamis="' + wS.dataset.dinamis + '"]');
+        if (!wK) return;
+        var contoh = wK.querySelector("template");
+        [].slice.call(wK.children).forEach(function (b) {
+          if (b.classList.contains("baris")) b.remove();
+        });
+        [].slice.call(wS.children).forEach(function (b) {
+          if (!b.classList.contains("baris")) return;
+          wK.insertBefore(document.importNode(b, true), contoh);
+          n++;
+        });
+        urutanBerubah(wK);
+      });
+
+      var asal = {};
+      sumber.querySelectorAll("input[name],select[name],textarea[name]").forEach(function (el) {
+        if (dalamDinamis(el) || el.type === "file" || kecuali.indexOf(el.name) >= 0) return;
+        (asal[el.name] = asal[el.name] || []).push(el);
+      });
+      Object.keys(asal).forEach(function (nama) {
+        var tujuan = [].filter.call(kartu.querySelectorAll("[name]"), function (el) {
+          return el.name === nama && !dalamDinamis(el);
+        });
+        asal[nama].forEach(function (s, i) {
+          var t = tujuan[i];
+          if (!t || t.disabled) return;
+          if (t.type === "checkbox" || t.type === "radio") {
+            if (t.checked === s.checked) return;
+            t.checked = s.checked;
+          } else {
+            var v = s.value;
+            if (t.tagName === "SELECT" && !Array.prototype.some.call(t.options, function (o) {
+              return o.value === v; })) return;
+            if (t.value === v) return;
+            t.value = v;
+          }
+          if (t.type !== "hidden") t.classList.add("tersinkron");
+          picu(t, "input");
+          picu(t, "change");
+          n++;
+        });
+      });
+      return n;
+    }
+
+    function tutupPanel(panel, tombol) {
+      panel.remove();
+      tombol.setAttribute("aria-expanded", "false");
+      tombol.focus();
+    }
+
+    function bukaPanel(kartu, tombol) {
+      var panel = kartu.querySelector(".salin-panel");
+      if (panel) { tutupPanel(panel, tombol); return; }
+      var idList = "salin-daftar-" + kartu.dataset.salinKartu;
+      panel = document.createElement("div");
+      panel.className = "salin-panel";
+      panel.innerHTML =
+        '<label for="' + idList + '-isi">Salin isian kartu ini dari berkas</label>' +
+        '<div class="salin-baris"><input id="' + idList + '-isi" list="' + idList + '"' +
+        ' autocomplete="off" placeholder="ketik nama pemohon atau nomor berkas…">' +
+        '<datalist id="' + idList + '"></datalist>' +
+        '<button type="button" class="btn utama kecil" data-salin-jalankan>Salin</button>' +
+        '<button type="button" class="btn kecil" data-salin-tutup>Batal</button></div>' +
+        '<div class="petunjuk">Isian kartu ini akan ditimpa. Nomor berkas, status, nomor ' +
+        'Risalah, dan nomor SK tidak ikut. Belum tersimpan sebelum <b>Simpan</b>.</div>' +
+        '<div data-salin-hasil aria-live="polite"></div>';
+      kartu.querySelector("h2").insertAdjacentElement("afterend", panel);
+      tombol.setAttribute("aria-expanded", "true");
+      var isi = panel.querySelector("input");
+      var dl = panel.querySelector("datalist");
+      var hasil = panel.querySelector("[data-salin-hasil]");
+      var pesan = function (kelas, html) {
+        hasil.innerHTML = '<div class="pesan ' + kelas + '" style="margin:.5rem 0 0"><div>' +
+          html + "</div></div>";
+      };
+      var butir = [];
+      muatDaftar().then(function (xs) {
+        butir = xs;
+        dl.innerHTML = xs.map(function (x) {
+          return '<option value="' + esc(x.label) + '">';
+        }).join("");
+        if (!xs.length) pesan("ingat", "Belum ada berkas lain yang bisa disalin.");
+      }).catch(function (ex) { pesan("galat", esc(ex.message)); });
+      isi.focus();
+
+      function jalankan() {
+        var teks = isi.value.trim();
+        var x = butir.filter(function (b) { return b.label === teks; })[0];
+        var id = x ? x.id : (/^\d+$/.test(teks) ? Number(teks) : null);
+        if (!id) { pesan("galat", "Pilih berkas dari daftar."); return; }
+        if (String(id) === kini) { pesan("galat", "Itu berkas ini sendiri."); return; }
+        var nama = esc(x ? x.label : "berkas " + id);
+        pesan("ingat", "Membaca " + nama + "…");
+        ambilKartu(id, kartu.dataset.salinKartu).then(function (sumber) {
+          if (!sumber) {
+            pesan("galat", "Kartu ini tidak ada di berkas itu — jenis haknya mungkin berbeda.");
+            return;
+          }
+          var n = salinIsian(kartu, sumber);
+          pesan(n ? "baik" : "ingat", n
+            ? "<b>" + n + " isian</b> disalin dari " + nama + ". Periksa, lalu tekan <b>Simpan</b>."
+            : "Tidak ada yang berubah — isiannya sudah sama.");
+        }).catch(function (ex) { pesan("galat", esc(ex.message)); });
+      }
+      panel.querySelector("[data-salin-jalankan]").addEventListener("click", jalankan);
+      panel.querySelector("[data-salin-tutup]").addEventListener("click", function () {
+        tutupPanel(panel, tombol);
+      });
+      isi.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") { ev.preventDefault(); jalankan(); }
+        if (ev.key === "Escape") { ev.preventDefault(); tutupPanel(panel, tombol); }
+      });
+    }
+
+    form.querySelectorAll("[data-salin-buka]").forEach(function (tombol) {
+      tombol.setAttribute("aria-expanded", "false");
+      tombol.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        bukaPanel(tombol.closest("[data-salin-kartu]"), tombol);
+      });
+    });
+  }
+
   function pasangJagaUbah() {
     var form = document.querySelector("form[data-jaga-ubah]");
     if (!form) return;
@@ -2184,6 +2357,7 @@
     pasangSurat();
     pasangSusun();
     pasangSinkron();
+    pasangSalin();
     pasangOcr();
     pasangUnggah();
     pasangJagaUbah();

@@ -1004,6 +1004,23 @@ ulang. Belum tersimpan sebelum <b>Simpan</b> ditekan.</p>
 </div></div>"""
 
 
+# Isian yang khas tiap berkas: tidak pernah ikut tombol "Salin dari…". Nomor
+# Risalah dan SK diisi saat cetak; menyalinnya berarti nomor kembar.
+SALIN_KECUALI = ("nomor_berkas", "status", "risalah_nomor", "sk_nomor")
+
+
+def _kepala_salin(kunci, judul, salin):
+    """Pembuka kartu formulir berkas: <div class="kartu"><h2>judul</h2>.
+
+    salin=True menambahkan tombol "Salin dari…" — app.js (pasangSalin) membaca
+    kartu ber-data-salin-kartu yang sama di halaman berkas lain, lalu
+    menimpakan isiannya ke kartu ini. `judul` sudah berupa HTML."""
+    tombol = ('<button type="button" class="btn kecil salin-buka" data-salin-buka'
+              ' title="Salin isian kartu ini dari berkas lain">Salin dari…</button>'
+              if salin else "")
+    return f'<div class="kartu" data-salin-kartu="{kunci}"><h2>{judul}{tombol}</h2>'
+
+
 def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
                  boleh_ubah=True):
     """d = dict berkas hasil konteks.muat, atau None untuk berkas baru.
@@ -1021,6 +1038,8 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
              "hak_asal": {}, "pemeriksaan": {}, "pendapat": [], "risalah": {}, "sk": {},
              "foto": [], "panitia_anggota": []}
     t, ris, sk_, pem = d["tanah"], d["risalah"], d["sk"], d["pemeriksaan"]
+    # Tombol "Salin dari…" hanya bagi berkas tersimpan yang boleh diubah.
+    ks = lambda kunci, judul: _kepala_salin(kunci, judul, not baru and boleh_ubah)
     penerima = konteks.penerima_hak(d) if not baru else {}
     kuasa = konteks.pihak_peran(d, "kuasa") if not baru else {}
     bh = (penerima.get("badan_hukum") or {}) if penerima else {}
@@ -1036,7 +1055,7 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
     # Berkas yang sudah ada terbuka di tab ini; kartu unggah yang hanya ada di
     # tab Dokumen terlewat oleh petugas, jadi dipasang juga di sini.
     unggah_berkas = "" if baru or not boleh_ubah else _panel_unggah(d, baru=False, kunci="tab_berkas")
-    p_berkas = unggah_berkas + _kartu_sinkron("berkas", boleh_ubah, k) + f"""<div class="kartu"><h2>Identitas berkas</h2><div class="badan">
+    p_berkas = unggah_berkas + _kartu_sinkron("berkas", boleh_ubah, k) + f"""{ks('identitas', 'Identitas berkas')}<div class="badan">
 <div class="grid g3">
   {kotak("Jenis hak dimohon", "jenis_hak_dimohon", hak_pilihan, d["jenis_hak_dimohon"],
          petunjuk="menentukan template yang dipakai; isian khusus jenis hak "
@@ -1071,9 +1090,11 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
         'kalau Akta Ikrar Wakaf lama hanya menyebut satu Nazhir, isi sesuai aktanya.'
         '</div>' if ini_wakaf else "")
     if konteks.hak_pakai_pemerintah(d):
-        kartu_subjek = _kartu_instansi(bh)
+        kartu_subjek = _kartu_instansi(bh).replace(
+            '<div class="kartu"><h2>Instansi pemerintah</h2>',
+            ks("subjek", "Instansi pemerintah"), 1)
     else:
-        kartu_subjek = f"""<div class="kartu"><h2>Bila penerima hak adalah badan hukum</h2><div class="badan">
+        kartu_subjek = f"""{ks('subjek', 'Bila penerima hak adalah badan hukum')}<div class="badan">
 <div class="grid g3">
   {bidang("Bentuk badan", "bh_bentuk", bh.get("bentuk"), petunjuk="PT, Yayasan, Koperasi, …")}
   {bidang("Kedudukan", "bh_kedudukan", bh.get("kedudukan"))}
@@ -1098,7 +1119,7 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
 </div></div>"""
     p_pihak = f"""{_kartu_aiw(d, ini_wakaf)}
 
-<div class="kartu"><h2>{judul_penerima}</h2><div class="badan">
+{ks('penerima', judul_penerima)}<div class="badan">
 <div class="grid g3">
   {kotak("Jenis subjek", "penerima_jenis_subjek", SUBJEK, penerima.get("jenis_subjek", "perorangan"))}
   {bidang("Nama", "penerima_nama", penerima.get("nama"), wajib=True)}
@@ -1116,14 +1137,14 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
 
 {kartu_subjek}
 
-<div class="kartu"><h2>Kuasa</h2><div class="badan">
+{ks('kuasa', 'Kuasa')}<div class="badan">
 <div class="grid g2">
   {bidang("Nama penerima kuasa", "kuasa_nama", kuasa.get("nama"),
           petunjuk="kosongkan bila permohonan diajukan sendiri")}
   {bidang("NIK penerima kuasa", "kuasa_nik", kuasa.get("nik"))}
 </div></div></div>
 
-<div class="kartu"><h2>Pihak lain</h2><div class="badan">
+{ks('lain', 'Pihak lain')}<div class="badan">
 {petunjuk_wakaf}
 <div class="baris-dinamis" data-dinamis="lain">
   {''.join(_baris_dinamis("lain", i + 1, _isi_pihak(p)) for i, p in enumerate(lain))}
@@ -1145,7 +1166,7 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
                             for r in ref["desa"]], ensure_ascii=False)
     p_tanah = f"""{_kartu_pbt()}
 
-<div class="kartu"><h2>Letak</h2><div class="badan">
+{ks('letak', 'Letak')}<div class="badan">
 <div class="grid g2">
   {kotak("Kecamatan", "kecamatan", kec_pilihan, d["desa"].get("kecamatan_id"), "- pilih kecamatan -")}
   <div><label for="f_desa">Desa / Kelurahan <span class="wajib">*</span></label>
@@ -1153,7 +1174,7 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
     <div class="petunjuk">Nama dan jabatan pejabat desa ikut terisi dari daftar induk</div></div>
 </div></div></div>
 
-<div class="kartu"><h2>Bidang tanah</h2><div class="badan">
+{ks('tanah', 'Bidang tanah')}<div class="badan">
 <div class="grid g3">
   {bidang("Nomor Peta Bidang Tanah", "nomor_pbt", t.get("nomor_pbt"), wajib=True)}
   {bidang("Tanggal PBT", "tanggal_pbt", t.get("tanggal_pbt"), "date")}
@@ -1193,7 +1214,7 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
     # ---- panel: asal tanah
     ha = d["hak_asal"]
     p_asal = f"""{_kartu_riwayat_teks()}
-<div class="kartu"><h2>Riwayat perolehan — untuk pemberian hak baru</h2>
+{ks('riwayat', 'Riwayat perolehan — untuk pemberian hak baru')}
 <div class="badan">
 <div class="baris-dinamis" data-dinamis="riwayat">
   {''.join(_baris_dinamis("riwayat", i + 1, _isi_riwayat(r)) for i, r in enumerate(d["riwayat"]))}
@@ -1205,7 +1226,7 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
 sendiri. Baris terakhir otomatis berakhir dengan titik.</div>
 </div></div>
 
-<div class="kartu"><h2>Hak asal — untuk perpanjangan, pembaruan, dan peningkatan</h2>
+{ks('hak_asal', 'Hak asal — untuk perpanjangan, pembaruan, dan peningkatan')}
 <div class="badan"><div class="grid g3">
   {bidang("Jenis hak lama", "asal_jenis_hak", ha.get("jenis_hak_lama"))}
   {bidang("Nomor sertipikat", "asal_sertipikat", ha.get("nomor_sertipikat"))}
@@ -1241,13 +1262,13 @@ sendiri. Baris terakhir otomatis berakhir dengan titik.</div>
     slot_tampil = {x[0] for x in db.dokumen_baku(d.get("jenis_hak_dimohon"))}
     sisa = [x for x in d["dokumen"] if (x["kategori"] or "") not in slot_tampil]
     unggah_dok = "" if baru or not boleh_ubah else _panel_unggah(d, baru=False)
-    p_dok = unggah_dok + f"""<div class="kartu"><h2>Dokumen baku</h2><div class="badan">
+    p_dok = unggah_dok + f"""{ks('baku', 'Dokumen baku')}<div class="badan">
 <p class="petunjuk">Satu kesatuan dengan formulir permohonan: slotnya tetap, tinggal diisi.
 Yang dikosongkan tidak ikut tercetak.</p>
 {_isian_baku(d, otomatis)}
 </div></div>
 
-<div class="kartu"><h2>Dokumen tambahan &amp; alas hak</h2><div class="badan">
+{ks('dokumen', 'Dokumen tambahan &amp; alas hak')}<div class="badan">
 <div class="baris-dinamis" data-dinamis="dokumen">
   {''.join(_baris_dinamis("dokumen", i + 1, _isi_dokumen(x)) for i, x in enumerate(sisa))}
   <template>{_baris_dinamis("dokumen", 0, _isi_dokumen())}</template>
@@ -1262,7 +1283,7 @@ Yang dikosongkan tidak ikut tercetak.</p>
 </div></div>"""
 
     # ---- panel: sidang
-    p_sidang = f"""<div class="kartu"><h2>Pemeriksaan lapang (BAP)</h2><div class="badan">
+    p_sidang = f"""{ks('pemeriksaan', 'Pemeriksaan lapang (BAP)')}<div class="badan">
 <div class="grid g3">
   {bidang("Tanggal surat tugas", "tanggal_surat_tugas", pem.get("tanggal_surat_tugas"), "date",
           petunjuk="awal tenggat 14 hari kerja (Pasal 136)")}
@@ -1273,7 +1294,7 @@ Yang dikosongkan tidak ikut tercetak.</p>
 {area("Keberatan / sanggahan dan penyelesaiannya", "keberatan", pem.get("keberatan"), baris=2)}
 </div></div>
 
-<div class="kartu"><h2>Pendapat anggota panitia</h2><div class="badan">
+{ks('pendapat', 'Pendapat anggota panitia')}<div class="badan">
 <div class="baris-dinamis" data-dinamis="pendapat">
   {''.join(_baris_dinamis("pendapat", i + 1, _isi_pendapat(p)) for i, p in enumerate(d["pendapat"]))}
   <template>{_baris_dinamis("pendapat", 0, _isi_pendapat())}</template>
@@ -1282,7 +1303,7 @@ Yang dikosongkan tidak ikut tercetak.</p>
   + Tambah anggota</button>
 </div></div>
 
-<div class="kartu"><h2>Risalah</h2><div class="badan"><div class="grid g4">
+{ks('risalah', 'Risalah')}<div class="badan"><div class="grid g4">
   {bidang("Nomor Risalah", "risalah_nomor", ris.get("nomor"),
           petunjuk="kosongkan — diisi otomatis saat cetak")}
   {bidang("Tanggal Risalah", "risalah_tanggal", ris.get("tanggal"), "date")}
@@ -1293,7 +1314,7 @@ Yang dikosongkan tidak ikut tercetak.</p>
 {area("Alasan (bila ditolak atau perlu dilengkapi)", "risalah_alasan", ris.get("alasan"), baris=2)}
 </div></div>
 
-<div class="kartu"><h2>Surat Keputusan</h2><div class="badan"><div class="grid g3">
+{ks('sk', 'Surat Keputusan')}<div class="badan"><div class="grid g3">
   {bidang("Nomor SK", "sk_nomor", sk_.get("nomor"), petunjuk="kosongkan — diisi otomatis saat cetak")}
   {bidang("Tanggal SK", "sk_tanggal", sk_.get("tanggal"), "date")}
   {bidang("Uang pemasukan (Rp)", "sk_uang", sk_.get("uang_pemasukan"), "number")}
@@ -1381,7 +1402,7 @@ Yang dikosongkan tidak ikut tercetak.</p>
 {tab}
 </div>
 {spanduk_baca}
-<form id="form-berkas" method="post" action="{aksi}"{pintas} enctype="multipart/form-data">
+<form id="form-berkas" method="post" action="{aksi}"{pintas} data-salin-kecuali="{" ".join(SALIN_KECUALI)}" enctype="multipart/form-data">
 {buka_kunci}
 {panel}
 {tutup_kunci}

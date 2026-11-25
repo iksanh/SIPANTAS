@@ -324,6 +324,39 @@ class Berkas(Dasar):
         self.assertEqual(j.status_code, 404)
         self.assertIn("tidak ditemukan", j.get_data(as_text=True).lower())
 
+    def test_kartu_berkas_lama_punya_tombol_salin(self):
+        c = self.klien(masuk=True)
+        j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
+                                         "jenis_hak_dimohon": "HPBH",
+                                         "penerima_nama": "PT Contoh Salin"})
+        bid = j.headers["Location"].split("/berkas/")[1].split("?")[0]
+        isi = c.get(f"/berkas/{bid}").get_data(as_text=True)
+        for kunci in ("identitas", "penerima", "subjek", "kuasa", "lain", "letak",
+                      "tanah", "riwayat", "hak_asal", "baku", "dokumen", "pemeriksaan",
+                      "pendapat", "risalah", "sk"):
+            self.assertIn(f'data-salin-kartu="{kunci}"', isi, kunci)
+        self.assertEqual(isi.count("data-salin-buka"), 15)
+        # Nomor yang khas tiap berkas tidak pernah ikut tersalin.
+        m = re.search(r'data-salin-kecuali="([^"]*)"', isi)
+        self.assertIsNotNone(m)
+        for nama in ("nomor_berkas", "status", "risalah_nomor", "sk_nomor"):
+            self.assertIn(nama, m.group(1).split())
+
+    def test_berkas_baru_tanpa_tombol_salin(self):
+        isi = self.klien(masuk=True).get("/berkas/baru").get_data(as_text=True)
+        self.assertNotIn("data-salin-buka", isi)
+
+    def test_daftar_sumber_salin_berlabel_nama_penerima(self):
+        c = self.klien(masuk=True)
+        j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
+                                         "jenis_hak_dimohon": "HM",
+                                         "penerima_nama": "Yayasan Sumber"})
+        bid = int(j.headers["Location"].split("/berkas/")[1].split("?")[0])
+        daftar = c.get("/berkas/salin/daftar").get_json()
+        baris = next(x for x in daftar if x["id"] == bid)
+        self.assertIn("Yayasan Sumber", baris["label"])
+        self.assertIn("HM", baris["label"])
+
     def test_buat_lalu_hapus_berkas(self):
         c = self.klien(masuk=True)
         j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru"})
@@ -585,6 +618,23 @@ class Rbac(Dasar):
         self.assertIn("baca-saja", isi, "isian mestinya dimatikan")
         self.assertNotIn("data-simpan-pintas", isi, "Ctrl+S tak boleh aktif di baca-saja")
         self.assertNotIn('type="submit" form="form-berkas">Simpan', isi)
+
+    # ----- salin isian kartu dari berkas lama
+    def test_daftar_sumber_salin_hanya_berkas_yang_boleh_dilihat(self):
+        satu = self.petugas("kappa")
+        dua = self.petugas("lambda")
+        milik_satu = self.buat_berkas(satu)
+        milik_dua = self.buat_berkas(dua)
+        j = dua.get("/berkas/salin/daftar")
+        self.assertEqual(j.status_code, 200)
+        ids = [x["id"] for x in j.get_json()]
+        self.assertIn(milik_dua, ids)
+        self.assertNotIn(milik_satu, ids, "berkas petugas lain tak boleh jadi sumber salin")
+
+    def test_tombol_salin_tidak_ada_di_tampilan_baca_saja(self):
+        c = self.petugas("mu")
+        bid = self.berkas_yatim()
+        self.assertNotIn("data-salin-buka", c.get(f"/berkas/{bid}").get_data(as_text=True))
 
     def test_petugas_tidak_bisa_menulis_ke_arsip_tanpa_pemilik(self):
         c = self.petugas("iota")

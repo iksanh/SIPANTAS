@@ -61,6 +61,19 @@ def _halaman_satu(bid, terbit_hasil=None):
                             boleh_ubah=izin.boleh_ubah(g.pengguna, pemilik))
 
 
+@bp.get("/berkas/salin/daftar")
+def daftar_salin():
+    """Pilihan berkas sumber untuk tombol "Salin dari…" di tiap kartu formulir.
+    Isinya lewat formulir.daftar, jadi saringan izinnya sama dengan halaman
+    daftar berkas. Isian kartunya sendiri dibaca app.js dari /berkas/<id>."""
+    baris, _ = formulir.daftar(g.k, g.pengguna)
+    return jsonify([{"id": b["id"],
+                     "label": f"{b['id']:04d} · {b['kode_hak'] or '-'} · "
+                              f"{b['penerima'] or '(tanpa nama)'}"
+                              + (f" · {b['desa']}" if b["desa"] else "")}
+                    for b in baris])
+
+
 @bp.post("/berkas/aiw/urai")
 def urai_aiw():
     """Teks halaman AIW/APAIW (hasil OCR di peramban) -> isian tab Pihak.

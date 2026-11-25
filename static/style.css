@@ -1071,3 +1071,9 @@ table.ocr-pratinjau tr.bentrok td{background:var(--ingat-lembut)}
 .unggah-validasi{border-top:1px solid var(--garis);padding-top:.6rem;margin-bottom:1rem}
 .unggah-validasi h3{font-size:1rem;margin:0 0 .5rem}
 @media (max-width:680px){.unggah-verifikasi{grid-template-columns:1fr}}
+
+/* tombol & panel "Salin dari…" di judul kartu formulir berkas */
+.kartu>h2 .salin-buka{margin-left:auto;font-weight:500}
+.salin-panel{padding:.8rem 1rem;border-bottom:1px solid var(--garis);background:var(--aksen-lembut)}
+.salin-panel .salin-baris{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.3rem 0}
+.salin-panel .salin-baris input{flex:1 1 18rem;min-width:0}
