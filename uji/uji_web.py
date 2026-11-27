@@ -334,6 +334,36 @@ class Berkas(Dasar):
         self.assertIn("Desa Lain (1)", isi)                        # desa ikut kecamatan
         self.assertEqual(baris(c.get("/berkas?kec=Kec Saring B").get_data(as_text=True)), 2)
 
+    def test_kepala_berkas_menyebut_nomor_nib_dan_desa(self):
+        c = self.klien(masuk=True)
+        k = db.sambung()
+        try:
+            kid = k.execute("INSERT INTO ref_kecamatan(nama) VALUES ('Kec Kepala')").lastrowid
+            did = k.execute("INSERT INTO ref_desa(nama, jenis, kecamatan_id) "
+                            "VALUES ('Desa Kepala', 'Kelurahan', ?)", (kid,)).lastrowid
+            k.commit()
+        finally:
+            k.close()
+        j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
+                                         "jenis_hak_dimohon": "HM", "nomor_berkas": "4321/2026",
+                                         "nib": "30.05.02.10.00999", "desa_id": did})
+        bid = j.headers["Location"].split("/berkas/")[1].split("?")[0]
+        isi = c.get(f"/berkas/{bid}").get_data(as_text=True)
+        kepala = isi[isi.index('class="judul"'):isi.index('class="aksi"')]
+        self.assertIn("4321/2026", kepala)
+        self.assertIn("30.05.02.10.00999", kepala)
+        self.assertIn("Kelurahan Desa Kepala", kepala)
+        self.assertIn("Kec. Kec Kepala", kepala)
+
+        # yang belum diisi disebut terang-terangan, bukan dihilangkan
+        j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
+                                         "jenis_hak_dimohon": "HM"})
+        bid = j.headers["Location"].split("/berkas/")[1].split("?")[0]
+        isi = c.get(f"/berkas/{bid}").get_data(as_text=True)
+        kepala = isi[isi.index('class="judul"'):isi.index('class="aksi"')]
+        self.assertEqual(kepala.count("belum diisi"), 3)
+        self.assertNotIn("kepala-kendali", c.get("/berkas/baru").get_data(as_text=True))
+
     def test_ctrl_s_dipasang_pada_formulir_yang_boleh_diubah(self):
         c = self.klien(masuk=True)
         for jalur in ("/berkas/baru", "/pradaftar/baru"):

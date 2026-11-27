@@ -1028,6 +1028,25 @@ ulang. Belum tersimpan sebelum <b>Simpan</b> ditekan.</p>
 SALIN_KECUALI = ("nomor_berkas", "status", "risalah_nomor", "sk_nomor")
 
 
+def _kepala_kendali(d):
+    """Baris di bawah judul berkas: nomor berkas, NIB, dan letak desanya —
+    tiga hal yang paling sering dicocokkan petugas. Yang kosong ditulis
+    "belum diisi", supaya kekurangannya kelihatan dari atas."""
+    t, ds = d.get("tanah") or {}, d.get("desa") or {}
+    letak = ""
+    if ds.get("nama"):
+        letak = f"{ds.get('jenis') or 'Desa'} {ds['nama']}"
+        if ds.get("kecamatan"):
+            letak += f", Kec. {ds['kecamatan']}"
+
+    def unsur(label, nilai):
+        isi = f"<b>{e(nilai)}</b>" if nilai else '<i class="kosong">belum diisi</i>'
+        return f'<span class="kendali"><span>{label}</span> {isi}</span>'
+
+    return ('<p class="kepala-kendali">' + unsur("No. Berkas", d.get("nomor_berkas"))
+            + unsur("NIB", t.get("nib")) + unsur("Desa/Kel.", letak) + "</p>")
+
+
 def _kepala_salin(kunci, judul, salin):
     """Pembuka kartu formulir berkas: <div class="kartu"><h2>judul</h2>.
 
@@ -1413,7 +1432,8 @@ Yang dikosongkan tidak ikut tercetak.</p>
     isi = f"""<div class="lengket-atas">
 <div class="judul">
   <div><h1>{e(nama_judul)}</h1>
-  <p>{'Berkas baru' if baru else f"Berkas {d['id']:04d} · {e(d['jenis_hak_dimohon'])} · {e(d['jenis_kegiatan'])}"}</p></div>
+  <p>{'Berkas baru' if baru else f"Berkas {d['id']:04d} · {e(d['jenis_hak_dimohon'])} · {e(d['jenis_kegiatan'])}"}</p>
+  {"" if baru else _kepala_kendali(d)}</div>
   <div class="aksi">
     {aksi_kepala}
   </div>

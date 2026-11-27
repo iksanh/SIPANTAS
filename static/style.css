@@ -175,6 +175,11 @@ main{max-width:var(--lebar);margin:0 auto;padding:1.35rem 1.35rem 5rem}
 .judul>div:first-child{min-width:0}
 .judul h1{display:flex;align-items:center;gap:.55rem;word-break:break-word}
 .judul p{color:var(--tinta2);font-size:.875rem;margin-top:.2rem}
+/* nomor berkas · NIB · desa di bawah judul formulir berkas */
+.judul .kepala-kendali{display:flex;flex-wrap:wrap;gap:.3rem 1.1rem}
+.kendali>span{color:var(--tinta2)}
+.kendali b{color:var(--tinta);font-weight:600}
+.kendali .kosong{color:var(--tinta2);font-style:italic;opacity:.8}
 .judul .aksi{margin-left:auto;display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
 
 /* bilah judul yang menempel di bawah kepala (halaman formulir) */
