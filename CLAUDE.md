@@ -1,5 +1,5 @@
 # SIPANTAS (Flask) — fase stabilisasi sebelum migrasi
-Rujukan: docs/audit.md. Fitur sinkron ada di branch feat/sinkron.
+Rujukan: docs/audit.md. Fitur sinkron PHPT sudah di main (berkas/sinkron.py).
 
 ## Perintah
 - uji: python -m pytest uji -q
