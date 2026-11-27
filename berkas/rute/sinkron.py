@@ -8,6 +8,7 @@ basis data di sini — penyimpanannya tetap lewat tombol Simpan biasa.
 from flask import Blueprint, g, jsonify, request
 
 from .. import sinkron
+from ..util import ke_int
 
 bp = Blueprint("sinkron", __name__)
 
@@ -16,7 +17,9 @@ bp = Blueprint("sinkron", __name__)
 def nib():
     untuk = "pradaftar" if request.args.get("untuk") == "pradaftar" else "berkas"
     try:
-        hasil = sinkron.cari(g.k, request.args.get("nib", ""), untuk)
+        # kecuali = id berkas yang sedang dibuka, supaya tidak dianggap duplikat dirinya
+        hasil = sinkron.cari(g.k, request.args.get("nib", ""), untuk,
+                             kecuali=ke_int(request.args.get("kecuali")))
     except sinkron.SinkronGagal as ex:
         return jsonify({"galat": str(ex)}), 502
     return jsonify({"hasil": hasil})

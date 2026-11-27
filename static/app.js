@@ -1388,6 +1388,28 @@
         (daftar ? '<ul style="margin:.4rem 0 0 1.1rem">' + daftar + "</ul>" : ""));
     }
 
+    /* NIB yang sama di desa yang sama sudah ada di berkas lain: formulir
+       ditahan dulu, petugas memilih membuka berkas lama atau tetap mengisi. */
+    function tahan(h) {
+      var daftar = h.sudah_ada.map(function (b) {
+        var nama = "Berkas #" + String(b.id).padStart(4, "0") +
+          (b.nomor_berkas ? " (No. " + esc(b.nomor_berkas) + ")" : "");
+        return '<li><a href="/berkas/' + encodeURIComponent(b.id) + '" target="_blank" rel="noopener">' +
+          nama + "</a> — NIB " + esc(b.nib) + ", Desa " + esc(b.desa) +
+          (b.kecamatan ? ", Kec. " + esc(b.kecamatan) : "") + "</li>";
+      }).join("");
+      pesan("ingat", "<b>NIB ini sudah pernah disinkronisasi</b> di desa dan kecamatan yang sama:" +
+        '<ul style="margin:.4rem 0 .5rem 1.1rem">' + daftar + "</ul>" +
+        "Formulir belum diisi. " +
+        '<button type="button" class="btn kecil" data-sinkron-tetap>Tetap isi formulir</button>');
+      wadah.querySelector("[data-sinkron-tetap]").addEventListener("click", function () {
+        terapkan(h);
+      });
+    }
+    function pakai(h) {
+      if (h.sudah_ada && h.sudah_ada.length) tahan(h); else terapkan(h);
+    }
+
     function pilihan(hasil) {
       pesan("ingat", "<b>Ada " + hasil.length + " data dengan NIB itu.</b> Pilih yang benar:" +
         '<div style="display:grid;gap:.35rem;margin-top:.5rem">' +
@@ -1396,7 +1418,7 @@
             ' data-sinkron-pilih="' + i + '">' + esc(h.ringkas) + "</button>";
         }).join("") + "</div>");
       wadah.querySelectorAll("[data-sinkron-pilih]").forEach(function (b) {
-        b.addEventListener("click", function () { terapkan(hasil[+b.dataset.sinkronPilih]); });
+        b.addEventListener("click", function () { pakai(hasil[+b.dataset.sinkronPilih]); });
       });
     }
 
@@ -1407,7 +1429,8 @@
       tombol.classList.add("sibuk");
       pesan("", "Menghubungi aplikasi PHPT…");
       fetch("/sinkron/nib?untuk=" + encodeURIComponent(kartu.dataset.sinkron) +
-            "&nib=" + encodeURIComponent(q),
+            "&nib=" + encodeURIComponent(q) +
+            (kartu.dataset.sinkronKecuali ? "&kecuali=" + encodeURIComponent(kartu.dataset.sinkronKecuali) : ""),
             { headers: { Accept: "application/json" }, credentials: "same-origin" })
         .then(function (r) {
           if (r.status === 401) throw new Error("Sesi habis — muat ulang halaman lalu masuk lagi.");
@@ -1417,7 +1440,7 @@
           if (j.galat) { pesan("galat", esc(j.galat)); return; }
           var hasil = j.hasil || [];
           if (!hasil.length) pesan("ingat", "Tidak ada data dengan NIB <b>" + esc(q) + "</b> di aplikasi PHPT.");
-          else if (hasil.length === 1) terapkan(hasil[0]);
+          else if (hasil.length === 1) pakai(hasil[0]);
           else pilihan(hasil);
         })
         .catch(function (ex) { pesan("galat", esc(ex.message || ex)); })

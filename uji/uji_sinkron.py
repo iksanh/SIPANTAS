@@ -71,6 +71,39 @@ class Pemetaan(unittest.TestCase):
     def tearDown(self):
         self._cm.__exit__(None, None, None)
 
+    def _berkas_dengan_nib(self, nib, desa_id):
+        bid = self.k.execute("INSERT INTO berkas (nomor_berkas, jenis_hak_dimohon) "
+                             "VALUES ('777/2026', 'HM')").lastrowid
+        self.k.execute("INSERT INTO bidang_tanah (berkas_id, desa_id, nib) VALUES (?, ?, ?)",
+                       (bid, desa_id, nib))
+        return bid
+
+    def test_nib_sudah_disinkron_di_desa_yang_sama(self):
+        # PHPT hanya menyimpan "00571"; berkas di sini menyimpan NIB lengkapnya.
+        bid = self._berkas_dengan_nib("30.05.02.10.00571", self.desa)
+        h = sinkron.olah(self.k, rekaman(), "00571", "berkas")
+        self.assertEqual([x["id"] for x in h["sudah_ada"]], [bid])
+        self.assertEqual(h["sudah_ada"][0]["nomor_berkas"], "777/2026")
+        self.assertEqual(h["sudah_ada"][0]["desa"], "Uji Satu")
+        self.assertEqual(h["sudah_ada"][0]["kecamatan"], "Ujikec")
+
+    def test_nib_sama_di_desa_lain_bukan_duplikat(self):
+        self.k.execute("INSERT INTO ref_desa (kecamatan_id, nama) VALUES (?, 'Uji Dua')",
+                       (self.kec,))
+        lain = self.k.execute("SELECT id FROM ref_desa WHERE nama='Uji Dua'").fetchone()[0]
+        self._berkas_dengan_nib("00571", lain)
+        self._berkas_dengan_nib("00572", self.desa)
+        self.assertEqual(sinkron.olah(self.k, rekaman(), "00571", "berkas")["sudah_ada"], [])
+
+    def test_berkas_yang_sedang_dibuka_tidak_dihitung(self):
+        bid = self._berkas_dengan_nib("571", self.desa)
+        h = sinkron.olah(self.k, rekaman(), "00571", "berkas", kecuali=bid)
+        self.assertEqual(h["sudah_ada"], [])
+
+    def test_pradaftar_tidak_dicek(self):
+        self._berkas_dengan_nib("00571", self.desa)
+        self.assertEqual(sinkron.olah(self.k, rekaman(), "00571", "pradaftar")["sudah_ada"], [])
+
     def test_isian_berkas(self):
         h = sinkron.olah(self.k, rekaman(), "30.05.02.10.00571", "berkas")
         i = h["isian"]
@@ -201,6 +234,20 @@ class Rute(DasarWeb):
         self.assertEqual(j.status_code, 200)
         h = j.get_json()["hasil"][0]
         self.assertEqual(h["isian"]["pemohon_nama"], "MEGAWATI WANTOGIA")
+
+    def test_kecuali_diteruskan_ke_pengecekan(self):
+        with mock.patch.object(sinkron, "ambil", return_value=[rekaman()]), \
+             mock.patch.object(sinkron, "sudah_disinkron", return_value=[]) as cek:
+            self.klien(masuk=True).get("/sinkron/nib?nib=00571&kecuali=12")
+        self.assertEqual(cek.call_args.kwargs.get("kecuali"), 12)
+
+    def test_kartu_membawa_id_berkas(self):
+        c = self.klien(masuk=True)
+        j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
+                                         "jenis_hak_dimohon": "HM"})
+        bid = j.headers["Location"].split("/berkas/")[1].split("?")[0]
+        with mock.patch.object(sinkron, "aktif", return_value=True):
+            self.assertIn(f'data-sinkron-kecuali="{bid}"'.encode(), c.get(f"/berkas/{bid}").data)
 
     def test_galat_jadi_pesan(self):
         with mock.patch.object(sinkron, "ambil", side_effect=sinkron.SinkronGagal("putus")):

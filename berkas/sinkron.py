@@ -295,7 +295,36 @@ def _nomor_berkas(p):
     return nomor
 
 
-def olah(k, rekaman, nib_cari, untuk="berkas"):
+def _urut_nib(nib):
+    """Nomor urut bidang = lima angka terakhir NIB. "30.05.02.10.00571",
+    "00571", dan "571" sama-sama 00571 — PHPT sering hanya menyimpan urutnya."""
+    angka = re.sub(r"\D", "", nib or "")
+    return angka[-5:].zfill(5) if angka else ""
+
+
+def sudah_disinkron(k, nib, desa_id, kecuali=None):
+    """Berkas lain yang bidang tanahnya ber-NIB sama di desa yang sama.
+
+    Nomor urut NIB hanya unik di dalam satu desa, jadi desa (yang sekaligus
+    menentukan kecamatannya) ikut jadi kunci. Berkas `kecuali` — yang sedang
+    dibuka di formulir — tidak dihitung.
+    """
+    urut = _urut_nib(nib)
+    if not urut or not desa_id:
+        return []
+    baris = k.execute("""
+        SELECT b.id, b.nomor_berkas, t.nib, d.nama AS desa, c.nama AS kecamatan
+        FROM bidang_tanah t
+        JOIN berkas b ON b.id=t.berkas_id
+        JOIN ref_desa d ON d.id=t.desa_id
+        LEFT JOIN ref_kecamatan c ON c.id=d.kecamatan_id
+        WHERE t.desa_id=? AND t.nib IS NOT NULL AND t.nib<>''
+        ORDER BY b.id""", (desa_id,)).fetchall()
+    return [dict(r) for r in baris
+            if _urut_nib(r["nib"]) == urut and r["id"] != kecuali]
+
+
+def olah(k, rekaman, nib_cari, untuk="berkas", kecuali=None):
     """Satu rekaman API -> isian formulir.
 
     Kembalian: {ringkas, cocok, isian{nama_medan: nilai}, riwayat[], peringatan[]}.
@@ -394,12 +423,15 @@ def olah(k, rekaman, nib_cari, untuk="berkas"):
         "isian": isian,
         "riwayat": riwayat(rekaman.get("riwayat_penguasaan")) if untuk == "berkas" else [],
         "peringatan": peringatan,
+        # Hanya formulir Berkas yang dicek: tabel pradaftar tidak menyimpan NIB.
+        "sudah_ada": (sudah_disinkron(k, isian.get("nib"), isian.get("desa_id"), kecuali=kecuali)
+                      if untuk == "berkas" else []),
     }
 
 
-def cari(k, nib, untuk="berkas"):
+def cari(k, nib, untuk="berkas", kecuali=None):
     """NIB -> daftar hasil olahan, siap dikirim ke app.js."""
     nib = (nib or "").strip()
     if len(re.sub(r"\D", "", nib)) < 3:
         raise SinkronGagal("Ketik NIB-nya dulu, paling sedikit 3 angka.")
-    return [olah(k, r, nib, untuk) for r in ambil(nib, k)]
+    return [olah(k, r, nib, untuk, kecuali) for r in ambil(nib, k)]

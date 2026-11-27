@@ -996,15 +996,18 @@ def _isi_pendapat(p=None):
             f'placeholder="Diwakili oleh (Ps. 139 ayat 3)"></div>')
 
 
-def _kartu_sinkron(untuk, boleh_ubah=True, k=None):
+def _kartu_sinkron(untuk, boleh_ubah=True, k=None, berkas_id=None):
     """Kartu tarik data dari aplikasi PHPT (laravel_app) lewat NIB — app.js
     (pasangSinkron) yang mengisikan hasilnya ke formulir. Kotak NIB-nya
-    sengaja tanpa name: yang tersimpan tetap kolom NIB milik formulir."""
+    sengaja tanpa name: yang tersimpan tetap kolom NIB milik formulir.
+    berkas_id = berkas yang sedang dibuka; dikirim balik sebagai ?kecuali=
+    supaya pengecekan "sudah pernah disinkronisasi" tidak menemukan dirinya."""
     if not boleh_ubah or not sinkron.aktif(k):
         return ""
     apa = ("pemohon dan letak tanah" if untuk == "pradaftar"
            else "pemohon, kuasa, bidang tanah, dan riwayat penguasaan")
-    return f"""<div class="kartu" data-sinkron="{untuk}"><h2>Ambil dari aplikasi PHPT</h2>
+    kecuali = f' data-sinkron-kecuali="{int(berkas_id)}"' if berkas_id else ""
+    return f"""<div class="kartu" data-sinkron="{untuk}"{kecuali}><h2>Ambil dari aplikasi PHPT</h2>
 <div class="badan">
 <p class="petunjuk" style="margin-top:0">Data {apa} yang sudah diinput di aplikasi
 pengecekan berkas (PHPT) disalin ke formulir ini berdasarkan NIB — tidak perlu diketik
@@ -1071,7 +1074,7 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
     # Berkas yang sudah ada terbuka di tab ini; kartu unggah yang hanya ada di
     # tab Dokumen terlewat oleh petugas, jadi dipasang juga di sini.
     unggah_berkas = "" if baru or not boleh_ubah else _panel_unggah(d, baru=False, kunci="tab_berkas")
-    p_berkas = unggah_berkas + _kartu_sinkron("berkas", boleh_ubah, k) + f"""{ks('identitas', 'Identitas berkas')}<div class="badan">
+    p_berkas = unggah_berkas + _kartu_sinkron("berkas", boleh_ubah, k, d.get("id")) + f"""{ks('identitas', 'Identitas berkas')}<div class="badan">
 <div class="grid g3">
   {kotak("Jenis hak dimohon", "jenis_hak_dimohon", hak_pilihan, d["jenis_hak_dimohon"],
          petunjuk="menentukan template yang dipakai; isian khusus jenis hak "
