@@ -443,6 +443,8 @@
     document.addEventListener("change", function (ev) {
       var el = ev.target;
       if (el.tagName === "SELECT" && el.form === form) {
+        /* Ganti kecamatan: desa yang tadi dipilih belum tentu ada di sana. */
+        if (el.name === "kec" && form.elements.desa) form.elements.desa.value = "";
         if (form.requestSubmit) form.requestSubmit(); else form.submit();
       }
     });

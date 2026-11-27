@@ -304,6 +304,36 @@ class Berkas(Dasar):
         self.assertEqual(c.get("/berkas?per=abc").status_code, 200)
         self.assertIn('aria-current="page"', isi)                  # hal dijepit ke akhir
 
+    def test_daftar_berkas_disaring_per_desa_dan_kecamatan(self):
+        c = self.klien(masuk=True)
+        k = db.sambung()
+        try:
+            desa = {}
+            for kec, nama in (("Kec Saring A", "Desa Kembar"), ("Kec Saring B", "Desa Kembar"),
+                              ("Kec Saring B", "Desa Lain")):
+                kid = (k.execute("SELECT id FROM ref_kecamatan WHERE nama=?", (kec,)).fetchone()
+                       or [k.execute("INSERT INTO ref_kecamatan(nama) VALUES (?)", (kec,)).lastrowid])[0]
+                desa[kec, nama] = k.execute("INSERT INTO ref_desa(nama, kecamatan_id) VALUES (?, ?)",
+                                            (nama, kid)).lastrowid
+            k.commit()
+        finally:
+            k.close()
+        for did in desa.values():
+            c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
+                                         "jenis_hak_dimohon": "HM", "desa_id": did})
+        baris = lambda isi: isi.count('<td class="nomor">') // 3
+
+        isi = c.get("/berkas").get_data(as_text=True)
+        self.assertIn('name="desa"', isi)
+        self.assertIn("Desa Kembar — Kec Saring A, Kec Saring B (2)", isi)
+        self.assertEqual(baris(c.get("/berkas?desa=Desa Kembar").get_data(as_text=True)), 2)
+
+        isi = c.get("/berkas?kec=Kec Saring B&desa=Desa Kembar").get_data(as_text=True)
+        self.assertEqual(baris(isi), 1)
+        self.assertIn("Desa/Kel.: <b>Desa Kembar</b>", isi)
+        self.assertIn("Desa Lain (1)", isi)                        # desa ikut kecamatan
+        self.assertEqual(baris(c.get("/berkas?kec=Kec Saring B").get_data(as_text=True)), 2)
+
     def test_ctrl_s_dipasang_pada_formulir_yang_boleh_diubah(self):
         c = self.klien(masuk=True)
         for jalur in ("/berkas/baru", "/pradaftar/baru"):

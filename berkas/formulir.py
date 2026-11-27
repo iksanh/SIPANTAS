@@ -56,7 +56,7 @@ def daftar(k, pengguna):
     return baris, ringkas
 
 
-def saring(baris, cari="", hak="", status="", kegiatan="", kecamatan=""):
+def saring(baris, cari="", hak="", status="", kegiatan="", kecamatan="", desa=""):
     """Pilih baris daftar() yang cocok dengan saringan di atas tabel.
 
     Dikerjakan di sini, bukan di SQL daftar(), supaya angka ringkasan tetap
@@ -74,6 +74,8 @@ def saring(baris, cari="", hak="", status="", kegiatan="", kecamatan=""):
         if kegiatan and b["jenis_kegiatan"] != kegiatan:
             return False
         if kecamatan and (b["kecamatan"] or "") != kecamatan:
+            return False
+        if desa and (b["desa"] or "") != desa:
             return False
         if kata:
             teks = " ".join(str(x or "").lower() for x in (

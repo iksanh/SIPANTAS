@@ -27,9 +27,9 @@ def daftar():
     a = request.args
     saringan = {"q": a.get("q", "").strip(), "hak": a.get("hak", ""),
                 "status": a.get("status", ""), "kegiatan": a.get("kegiatan", ""),
-                "kec": a.get("kec", "")}
+                "kec": a.get("kec", ""), "desa": a.get("desa", "")}
     tersaring = formulir.saring(baris, saringan["q"], saringan["hak"], saringan["status"],
-                                saringan["kegiatan"], saringan["kec"])
+                                saringan["kegiatan"], saringan["kec"], saringan["desa"])
     per = ke_int(a.get("per"))
     saringan["per"] = per if per in web.PER_HALAMAN else web.PER_BAWAAN
     saringan["hal"] = max(1, ke_int(a.get("hal")) or 1)

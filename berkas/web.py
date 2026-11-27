@@ -474,7 +474,7 @@ PER_HALAMAN = (10, 25, 50, 100)
 PER_BAWAAN = 25
 # Kunci query string -> judul yang tampil di cap "saringan aktif".
 SARINGAN = [("hak", "Jenis hak"), ("status", "Status"), ("kegiatan", "Kegiatan"),
-            ("kec", "Kecamatan"), ("q", "Cari")]
+            ("kec", "Kecamatan"), ("desa", "Desa/Kel."), ("q", "Cari")]
 
 
 def _alamat_daftar(saringan, **ubah):
@@ -564,6 +564,21 @@ def _form_saring(k, baris, saringan):
     n_kec = hitung("kecamatan")
     opsi_kec = [(v, f"{v} ({n_kec[v]})") for v in sorted(x for x in n_kec if x)]
 
+    # Desa mengikuti kecamatan terpilih. Tanpa kecamatan, semua desa tampil
+    # dengan kecamatannya disebut, karena nama desa bisa kembar antarkecamatan.
+    n_desa = {}
+    for b in baris:
+        if b["desa"] and (not saringan["kec"] or b["kecamatan"] == saringan["kec"]):
+            n_desa.setdefault(b["desa"], {}).setdefault(b["kecamatan"] or "", 0)
+            n_desa[b["desa"]][b["kecamatan"] or ""] += 1
+    opsi_desa = []
+    for v in sorted(n_desa):
+        kec = n_desa[v]
+        sebut = "" if saringan["kec"] else " — " + ", ".join(sorted(x for x in kec if x))
+        opsi_desa.append((v, f"{v}{sebut} ({sum(kec.values())})"))
+    if saringan["desa"] and saringan["desa"] not in n_desa:
+        opsi_desa.append((saringan["desa"], f"{saringan['desa']} (0)"))
+
     return f"""<form class="saringan" id="form-saring" method="get" action="/berkas" role="search"
       data-saring-otomatis>
   <div class="saringan-cari">
@@ -579,6 +594,7 @@ def _form_saring(k, baris, saringan):
     {kotak("Status", "status", opsi_status, saringan["status"], "Semua status")}
     {kotak("Kegiatan", "kegiatan", opsi_keg, saringan["kegiatan"], "Semua kegiatan")}
     {kotak("Kecamatan", "kec", opsi_kec, saringan["kec"], "Semua kecamatan")}
+    {kotak("Desa / Kelurahan", "desa", opsi_desa, saringan["desa"], "Semua desa/kelurahan")}
   </div>
   <noscript><button class="btn" type="submit">Terapkan saringan</button></noscript>
 </form>"""
@@ -606,7 +622,7 @@ def _saringan_aktif(saringan):
 def halaman_daftar(k, pengguna, baris, ringkasan, pesan=None, tersaring=None, saringan=None):
     """baris = semua berkas yang boleh dilihat (untuk ringkasan dan hitungan
     dropdown); tersaring = yang lolos saringan, lalu dipotong per halaman."""
-    saringan = {"q": "", "hak": "", "status": "", "kegiatan": "", "kec": "",
+    saringan = {"q": "", "hak": "", "status": "", "kegiatan": "", "kec": "", "desa": "",
                 "per": PER_BAWAAN, "hal": 1, **(saringan or {})}
     tersaring = baris if tersaring is None else tersaring
     per = saringan["per"]
