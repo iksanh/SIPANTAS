@@ -419,6 +419,10 @@ class Berkas(Dasar):
         # Tab Cetak tidak berisian teks.
         self.assertNotIn('data-ganti-buka="p-terbit"', isi)
         self.assertEqual(isi.count("data-ganti-buka="), len(tab))
+        # Pintasannya (Ctrl+H, app.js) tertera di tiap tombol.
+        self.assertEqual(isi.count('title="Cari &amp; ganti (Ctrl+H)"'), len(tab))
+        self.assertEqual(isi.count('<kbd class="pintas" aria-hidden="true">Ctrl H</kbd>'),
+                         len(tab))
 
     def test_berkas_baru_tanpa_tombol_cari_ganti(self):
         isi = self.klien(masuk=True).get("/berkas/baru").get_data(as_text=True)

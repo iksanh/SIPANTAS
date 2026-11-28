@@ -284,13 +284,16 @@ def _kaki_langkah(i, n, petunjuk):
 
 
 def _bilah_ganti(panel, boleh_ubah):
-    """Tombol "Cari & ganti" di atas panel tab berkas yang sudah ada. Panelnya
-    dirakit app.js (pasangGanti) dan hanya mengubah isian teks di panel itu;
-    tersimpan lewat Simpan biasa. Tab Cetak tidak berisian teks."""
+    """Tombol "Cari & ganti" di atas panel tab berkas yang sudah ada. Jendelanya
+    dirakit app.js (pasangGanti), dibuka juga dengan Ctrl+H, dan hanya mengubah
+    isian teks di panel itu; tersimpan lewat Simpan biasa. Tab Cetak tidak
+    berisian teks."""
     if not boleh_ubah or panel == "p-terbit":
         return ""
     return ('<div class="ganti-bilah"><button type="button" class="btn kecil"'
-            f' data-ganti-buka="{e(panel)}" aria-expanded="false">Cari &amp; ganti</button></div>')
+            f' data-ganti-buka="{e(panel)}" aria-haspopup="dialog"'
+            ' title="Cari &amp; ganti (Ctrl+H)">Cari &amp; ganti'
+            '<kbd class="pintas" aria-hidden="true">Ctrl H</kbd></button></div>')
 
 
 def _tab(nama, butir):

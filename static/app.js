@@ -2347,131 +2347,284 @@
     });
   }
 
-  /* ------------- cari & ganti teks per tab ------------- */
-  /* Tombol [data-ganti-buka="<id panel>"] di atas tiap panel formulir berkas.
-     Hanya isian teks (input teks dan textarea) milik form-berkas di panel itu
-     yang diganti; pilihan, tanggal, angka, medan tersembunyi, isian yang
-     dimatikan, contoh baris (<template>), dan nomor di data-salin-kecuali
-     tidak disentuh. Belum tersimpan sebelum Simpan. */
+  /* ------------- cari & ganti teks per tab (Ctrl+H) ------------- */
+  /* Jendela melayang seperti Find & Replace di Word. Dibuka tombol
+     [data-ganti-buka] di atas tiap panel atau Ctrl+H, dan selalu bekerja pada
+     tab yang sedang aktif (ikut pindah bila tabnya diganti). Hanya isian teks
+     (input teks dan textarea) milik form-berkas yang tampil di tab itu;
+     pilihan, tanggal, angka, medan tersembunyi, isian yang dimatikan, contoh
+     baris (<template>), kartu yang disembunyikan, dan nomor di
+     data-salin-kecuali tidak disentuh. Belum tersimpan sebelum Simpan.
+     Jendelanya dipasang di <body>, di luar form-berkas: Enter di sini tidak
+     mengirim formulir, dan ketikan di sini tidak dianggap mengubah berkas. */
   var JENIS_TEKS = ["text", "search", "email", "tel", "url", ""];
 
   function pasangGanti() {
     var form = document.getElementById("form-berkas");
     if (!form || !document.querySelector("[data-ganti-buka]")) return;
     var kecuali = (form.dataset.salinKecuali || "").split(/\s+/);
+    var jendela = null, kini = null, sorot = null, asal = null;
+    var el = {};
 
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      });
+    }
+    function picu(t, jenis) { t.dispatchEvent(new Event(jenis, { bubbles: true })); }
+
+    /* Panel tab yang sedang tampil, asal punya tombol Cari & ganti. */
+    function panelAktif() {
+      var p = document.querySelector(".panel.aktif");
+      return p && p.querySelector("[data-ganti-buka]") ? p : null;
+    }
+    function namaTab(p) {
+      var t = p && document.querySelector('button[data-panel="' + p.id + '"]');
+      return t ? t.firstChild.textContent.trim() : "";
+    }
     function medan(panel) {
-      return [].filter.call(panel.querySelectorAll("input[name],textarea[name]"), function (el) {
-        if (el.form !== form || el.closest("template") || el.closest(".ganti-panel")) return false;
-        if (el.readOnly || el.matches(":disabled") || kecuali.indexOf(el.name) >= 0) return false;
-        return el.tagName === "TEXTAREA" ||
-          JENIS_TEKS.indexOf((el.getAttribute("type") || "").toLowerCase()) >= 0;
+      if (!panel) return [];
+      return [].filter.call(panel.querySelectorAll("input[name],textarea[name]"), function (x) {
+        if (x.form !== form || x.closest("template")) return false;
+        if (x.readOnly || x.matches(":disabled") || kecuali.indexOf(x.name) >= 0) return false;
+        if (!x.getClientRects().length) return false;               /* kartu tersembunyi */
+        return x.tagName === "TEXTAREA" ||
+          JENIS_TEKS.indexOf((x.getAttribute("type") || "").toLowerCase()) >= 0;
       });
     }
-    function pola(cari, peka) {
-      return new RegExp(cari.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), peka ? "g" : "gi");
+    function pola() {
+      return new RegExp(el.cari.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+                        el.peka.checked ? "g" : "gi");
     }
-    function hitung(daftar, re) {
-      var kali = 0, isian = 0;
-      daftar.forEach(function (el) {
-        var m = el.value.match(re);
-        if (m) { kali += m.length; isian++; }
+    /* Semua temuan di tab aktif, urut seperti di layar: [{m, a, b}] */
+    function temuan() {
+      var hasil = [];
+      if (!el.cari.value) return hasil;
+      var re = pola();
+      medan(panelAktif()).forEach(function (m) {
+        re.lastIndex = 0;
+        var x;
+        while ((x = re.exec(m.value))) hasil.push({ m: m, a: x.index, b: x.index + x[0].length });
       });
-      return { kali: kali, isian: isian };
+      return hasil;
     }
-
-    function tutup(kotak, tombol) {
-      kotak.remove();
-      tombol.setAttribute("aria-expanded", "false");
-      tombol.focus();
-    }
-
-    function buka(panel, tombol) {
-      var kotak = panel.querySelector(".ganti-panel");
-      if (kotak) { tutup(kotak, tombol); return; }
-      var id = "ganti-" + panel.id;
-      kotak = document.createElement("div");
-      kotak.className = "ganti-panel";
-      kotak.innerHTML =
-        '<div class="ganti-baris">' +
-        '<label>Teks dicari<input id="' + id + '-cari" autocomplete="off"></label>' +
-        '<label>Teks pengganti<input id="' + id + '-ganti" autocomplete="off"></label></div>' +
-        '<div class="ganti-baris"><label class="centang-sebaris"><input type="checkbox" id="' + id +
-        '-peka"> Cocokkan huruf besar/kecil</label>' +
-        '<button type="button" class="btn utama kecil" data-ganti-jalankan>Ganti semua</button>' +
-        '<button type="button" class="btn kecil" data-ganti-tutup>Batal</button></div>' +
-        '<div class="petunjuk">Hanya isian teks di tab ini. Nomor berkas, status, nomor ' +
-        'Risalah, dan nomor SK tidak ikut. Belum tersimpan sebelum <b>Simpan</b>.</div>' +
-        '<div data-ganti-hasil aria-live="polite"></div>';
-      tombol.parentNode.insertAdjacentElement("afterend", kotak);
-      tombol.setAttribute("aria-expanded", "true");
-      var cari = kotak.querySelector("#" + id + "-cari");
-      var ganti = kotak.querySelector("#" + id + "-ganti");
-      var peka = kotak.querySelector("#" + id + "-peka");
-      var hasil = kotak.querySelector("[data-ganti-hasil]");
-      var pesan = function (kelas, html) {
-        hasil.innerHTML = html ? '<div class="pesan ' + kelas + '" style="margin:.5rem 0 0"><div>' +
-          html + "</div></div>" : "";
-      };
-
-      function pratinjau() {
-        if (!cari.value) { pesan("", ""); return; }
-        var h = hitung(medan(panel), pola(cari.value, peka.checked));
-        pesan(h.kali ? "ingat" : "galat", h.kali
-          ? "Ditemukan <b>" + h.kali + " kali</b> di " + h.isian + " isian."
-          : "Teks itu tidak ditemukan di tab ini.");
+    function label(m) {
+      /* bidang()/_isian() di web.py: <div><label>…</label><input></div> */
+      var l = (m.labels && m.labels[0]) || m.closest("label");
+      for (var w = m.parentElement; !l && w && w !== form; w = w.parentElement) {
+        l = w.querySelector(":scope > label");
       }
+      var t = l ? (l.firstChild && l.firstChild.nodeType === 3 ? l.firstChild.textContent
+                                                               : l.textContent) : "";
+      return (t || m.name).replace(/\s+/g, " ").replace(/\s*\*\s*$/, "").trim();
+    }
 
-      function jalankan() {
-        if (!cari.value) { pesan("galat", "Isi dulu teks yang dicari."); cari.focus(); return; }
-        var re = pola(cari.value, peka.checked);
-        var baru = ganti.value;
-        var h = { kali: 0, isian: 0 };
-        medan(panel).forEach(function (el) {
-          var m = el.value.match(re);
-          if (!m) return;
-          /* Fungsi pengganti: "$&" dan kawan-kawan di teks pengganti tetap harfiah. */
-          var v = el.value.replace(re, function () { return baru; });
-          h.kali += m.length;
-          if (v === el.value) return;
-          el.value = v;
-          h.isian++;
-          el.classList.add("tersinkron");
-          el.dispatchEvent(new Event("input", { bubbles: true }));
-          el.dispatchEvent(new Event("change", { bubbles: true }));
+    function pesan(kelas, html) {
+      el.hasil.className = "ganti-hasil" + (kelas ? " " + kelas : "");
+      el.hasil.innerHTML = html || "";
+    }
+    function lepasSorot() {
+      if (sorot) sorot.classList.remove("ganti-sorot");
+      sorot = null;
+    }
+    function lupakan() { kini = null; lepasSorot(); el.cuplik.innerHTML = ""; }
+
+    function tampilkan(t, i, n, putar) {
+      kini = t;
+      lepasSorot();
+      sorot = t.m;
+      sorot.classList.add("ganti-sorot");
+      sorot.scrollIntoView({ block: "center", behavior: "smooth" });
+      try { sorot.setSelectionRange(t.a, t.b); } catch (e) {}
+      var v = t.m.value, awal = Math.max(0, t.a - 40), akhir = Math.min(v.length, t.b + 40);
+      el.cuplik.innerHTML = "<b>" + esc(label(t.m)) + "</b><span>" +
+        (awal > 0 ? "…" : "") + esc(v.slice(awal, t.a)) + "<mark>" + esc(v.slice(t.a, t.b)) +
+        "</mark>" + esc(v.slice(t.b, akhir)) + (akhir < v.length ? "…" : "") + "</span>";
+      pesan("", "<b>" + (i + 1) + "</b> dari " + n +
+        (putar ? " · kembali ke awal tab" : ""));
+    }
+
+    /* Hitungan saja, tanpa melompat — saat teks dicari atau tabnya berubah. */
+    function segarkan() {
+      lupakan();
+      var p = panelAktif();
+      el.judul.textContent = "Cari & ganti" + (p ? " · tab " + namaTab(p) : "");
+      [el.berikut, el.satu, el.semua].forEach(function (b) { b.disabled = !p; });
+      if (!p) { pesan("galat", "Tab ini tidak berisi isian teks."); return; }
+      if (!el.cari.value) { pesan("", ""); return; }
+      var t = temuan();
+      var isian = t.filter(function (x, i) { return !i || t[i - 1].m !== x.m; }).length;
+      pesan(t.length ? "" : "galat", t.length
+        ? "Ditemukan <b>" + t.length + " kali</b> di " + isian + " isian."
+        : "Teks itu tidak ditemukan di tab ini.");
+    }
+
+    /* Temuan pertama sesudah posisi (isian, huruf ke-); habis -> ke awal. */
+    function lompat(posM, posA) {
+      if (!panelAktif()) { segarkan(); return; }
+      if (!el.cari.value) { pesan("galat", "Isi dulu teks yang dicari."); el.cari.focus(); return; }
+      var t = temuan();
+      if (!t.length) { lupakan(); pesan("galat", "Teks itu tidak ditemukan di tab ini."); return; }
+      var urut = medan(panelAktif()), i = 0, putar = false;
+      var k = posM ? urut.indexOf(posM) : -1;
+      if (k >= 0) {
+        i = -1;
+        for (var j = 0; j < t.length; j++) {
+          var u = urut.indexOf(t[j].m);
+          if (u > k || (u === k && t[j].a >= posA)) { i = j; break; }
+        }
+        if (i < 0) { i = 0; putar = true; }
+      }
+      tampilkan(t[i], i, t.length, putar);
+    }
+    function berikutnya() { lompat(kini && kini.m, kini ? kini.b : 0); }
+
+    /* Ganti temuan yang sedang disorot (bila masih utuh), lalu ke berikutnya. */
+    function gantiSatu() {
+      if (!kini || !el.cari.value) { berikutnya(); return; }
+      var m = kini.m, v = m.value, re = pola();
+      re.lastIndex = kini.a;
+      var x = re.exec(v);
+      if (!x || x.index !== kini.a || medan(panelAktif()).indexOf(m) < 0) { berikutnya(); return; }
+      var baru = el.ganti.value;
+      m.value = v.slice(0, x.index) + baru + v.slice(x.index + x[0].length);
+      m.classList.add("tersinkron");
+      picu(m, "input");
+      picu(m, "change");
+      /* Lanjut sesudah teks pengganti, supaya "budi" -> "budi santoso" tak berputar. */
+      lompat(m, x.index + baru.length);
+    }
+
+    function gantiSemua() {
+      if (!el.cari.value) { pesan("galat", "Isi dulu teks yang dicari."); el.cari.focus(); return; }
+      var re = pola(), baru = el.ganti.value, kali = 0, isian = 0;
+      lupakan();
+      medan(panelAktif()).forEach(function (m) {
+        var x = m.value.match(re);
+        if (!x) return;
+        kali += x.length;
+        /* Fungsi pengganti: "$&" dan kawan-kawan di teks pengganti tetap harfiah. */
+        var v = m.value.replace(re, function () { return baru; });
+        if (v === m.value) return;
+        m.value = v;
+        isian++;
+        m.classList.add("tersinkron");
+        picu(m, "input");
+        picu(m, "change");
+      });
+      pesan(isian ? "baik" : "galat", isian
+        ? "<b>" + kali + " kali</b> diganti di " + isian + " isian. Periksa, lalu tekan <b>Simpan</b>."
+        : kali ? "Tidak ada yang berubah — teks penggantinya sama."
+               : "Teks itu tidak ditemukan di tab ini.");
+    }
+
+    function rakit() {
+      jendela = document.createElement("div");
+      jendela.className = "ganti-jendela";
+      jendela.hidden = true;
+      jendela.setAttribute("role", "dialog");
+      jendela.setAttribute("aria-labelledby", "ganti-judul");
+      jendela.innerHTML =
+        '<div class="ganti-kepala"><b id="ganti-judul">Cari &amp; ganti</b>' +
+        '<button type="button" class="ganti-x" data-ganti-tutup aria-label="Tutup">&times;</button></div>' +
+        '<div class="ganti-badan">' +
+        '<label for="ganti-cari">Cari</label><input id="ganti-cari" autocomplete="off">' +
+        '<label for="ganti-ganti">Ganti dengan</label><input id="ganti-ganti" autocomplete="off">' +
+        '<label class="centang-sebaris ganti-peka"><input type="checkbox" id="ganti-peka">' +
+        ' Cocokkan huruf besar/kecil</label>' +
+        '<div class="ganti-cuplik" aria-live="polite"></div>' +
+        '<div class="ganti-hasil" aria-live="polite"></div>' +
+        '<div class="ganti-aksi">' +
+        '<button type="button" class="btn utama kecil" data-ganti-berikut>Cari berikutnya</button>' +
+        '<button type="button" class="btn kecil" data-ganti-satu>Ganti</button>' +
+        '<button type="button" class="btn kecil" data-ganti-semua>Ganti semua</button>' +
+        '<button type="button" class="btn kecil sunyi" data-ganti-tutup>Tutup</button></div>' +
+        '<div class="petunjuk">Hanya isian teks di tab ini. Nomor berkas, status, nomor Risalah, ' +
+        'dan nomor SK tidak ikut. Belum tersimpan sebelum <b>Simpan</b>.</div></div>';
+      document.body.appendChild(jendela);
+      var q = function (s) { return jendela.querySelector(s); };
+      el = { judul: q("#ganti-judul"), cari: q("#ganti-cari"), ganti: q("#ganti-ganti"),
+             peka: q("#ganti-peka"), cuplik: q(".ganti-cuplik"), hasil: q(".ganti-hasil"),
+             berikut: q("[data-ganti-berikut]"), satu: q("[data-ganti-satu]"),
+             semua: q("[data-ganti-semua]") };
+      el.cari.addEventListener("input", segarkan);
+      el.peka.addEventListener("change", segarkan);
+      el.berikut.addEventListener("click", berikutnya);
+      el.satu.addEventListener("click", gantiSatu);
+      el.semua.addEventListener("click", gantiSemua);
+      jendela.querySelectorAll("[data-ganti-tutup]").forEach(function (b) {
+        b.addEventListener("click", tutup);
+      });
+      jendela.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") { ev.preventDefault(); tutup(); return; }
+        /* Enter di kolom teks = Cari berikutnya, seperti di Word. */
+        if (ev.key === "Enter" && ev.target.tagName === "INPUT" && ev.target.type !== "checkbox") {
+          ev.preventDefault();
+          berikutnya();
+        }
+      });
+      /* Pindah tab saat jendela terbuka: pencarian ikut ke tab yang baru. */
+      document.querySelectorAll('.tab[role="tablist"]').forEach(function (t) {
+        ["click", "keydown"].forEach(function (j) {
+          t.addEventListener(j, function () {
+            setTimeout(function () { if (!jendela.hidden) segarkan(); }, 0);
+          });
         });
-        pesan(h.isian ? "baik" : "ingat", h.isian
-          ? "<b>" + h.kali + " kali</b> diganti di " + h.isian + " isian. Periksa, lalu tekan <b>Simpan</b>."
-          : h.kali ? "Tidak ada yang berubah — teks penggantinya sama."
-                   : "Teks itu tidak ditemukan di tab ini.");
-      }
+      });
+    }
 
-      cari.addEventListener("input", pratinjau);
-      peka.addEventListener("change", pratinjau);
-      /* Mengetik di kotak ini bukan mengubah berkas: jangan sampai jaga-ubah
-         memperingatkan "belum tersimpan" hanya karena kolom pencariannya. */
-      ["input", "change"].forEach(function (j) {
-        kotak.addEventListener(j, function (ev) { ev.stopPropagation(); });
+    function buka() {
+      if (!jendela) rakit();
+      var aktif = document.activeElement;
+      /* Teks yang sedang diblok di sebuah isian langsung jadi teks dicari. */
+      var pilih = "";
+      if (aktif && aktif.form === form && typeof aktif.selectionStart === "number" &&
+          aktif.selectionEnd > aktif.selectionStart) {
+        pilih = aktif.value.slice(aktif.selectionStart, aktif.selectionEnd);
+      }
+      if (!jendela.contains(aktif)) asal = aktif;
+      if (pilih && pilih.indexOf("\n") < 0) el.cari.value = pilih;
+      jendela.hidden = false;
+      document.querySelectorAll("[data-ganti-buka]").forEach(function (b) {
+        b.setAttribute("aria-expanded", "true");
       });
-      kotak.querySelector("[data-ganti-jalankan]").addEventListener("click", jalankan);
-      kotak.querySelector("[data-ganti-tutup]").addEventListener("click", function () {
-        tutup(kotak, tombol);
+      segarkan();
+      el.cari.focus();
+      el.cari.select();
+    }
+
+    function tutup() {
+      if (!jendela || jendela.hidden) return;
+      jendela.hidden = true;
+      document.querySelectorAll("[data-ganti-buka]").forEach(function (b) {
+        b.setAttribute("aria-expanded", "false");
       });
-      kotak.addEventListener("keydown", function (ev) {
-        /* Enter di sini tidak boleh mengirim form-berkas. */
-        if (ev.key === "Enter" && ev.target.tagName === "INPUT") { ev.preventDefault(); jalankan(); }
-        if (ev.key === "Escape") { ev.preventDefault(); tutup(kotak, tombol); }
-      });
-      cari.focus();
+      /* Kursor kembali ke temuan terakhir (terpilih), atau ke asal semula. */
+      var ke = kini && document.contains(kini.m) ? kini.m : asal;
+      var t = kini;
+      lepasSorot();
+      kini = null;
+      if (ke && ke.focus) {
+        ke.focus({ preventScroll: !!t });
+        if (t) { try { ke.setSelectionRange(t.a, t.b); } catch (e) {} }
+      }
     }
 
     document.querySelectorAll("[data-ganti-buka]").forEach(function (tombol) {
-      var panel = document.getElementById(tombol.dataset.gantiBuka);
-      if (!panel) return;
+      tombol.setAttribute("aria-expanded", "false");
       tombol.addEventListener("click", function (ev) {
         ev.preventDefault();
-        buka(panel, tombol);
+        buka();
       });
+    });
+
+    /* Ctrl+H. Di halaman ini saja menggantikan Riwayat peramban. (Cmd+H di Mac
+       menyembunyikan peramban dan tidak bisa dicegah halaman, jadi tidak dipakai.) */
+    document.addEventListener("keydown", function (ev) {
+      if (!ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
+      if ((ev.key || "").toLowerCase() !== "h") return;
+      ev.preventDefault();
+      buka();
     });
   }
 
