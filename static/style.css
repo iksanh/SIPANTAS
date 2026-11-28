@@ -1082,3 +1082,12 @@ table.ocr-pratinjau tr.bentrok td{background:var(--ingat-lembut)}
 .salin-panel{padding:.8rem 1rem;border-bottom:1px solid var(--garis);background:var(--aksen-lembut)}
 .salin-panel .salin-baris{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.3rem 0}
 .salin-panel .salin-baris input{flex:1 1 18rem;min-width:0}
+/* cari & ganti per tab (app.js pasangGanti) */
+.ganti-bilah{display:flex;justify-content:flex-end;margin:0 0 .5rem}
+.ganti-panel{padding:.8rem 1rem;margin:0 0 .8rem;border:1px solid var(--aksen-garis);
+  border-radius:8px;background:var(--aksen-lembut)}
+.ganti-panel .ganti-baris{display:flex;gap:.6rem;align-items:flex-end;flex-wrap:wrap;margin:.3rem 0}
+.ganti-panel .ganti-baris > label:not(.centang-sebaris){flex:1 1 16rem;display:flex;
+  flex-direction:column;gap:.2rem;margin:0}
+.ganti-panel .ganti-baris > label input{min-width:0}
+.ganti-panel .centang-sebaris{margin-right:auto}

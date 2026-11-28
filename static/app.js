@@ -2347,6 +2347,134 @@
     });
   }
 
+  /* ------------- cari & ganti teks per tab ------------- */
+  /* Tombol [data-ganti-buka="<id panel>"] di atas tiap panel formulir berkas.
+     Hanya isian teks (input teks dan textarea) milik form-berkas di panel itu
+     yang diganti; pilihan, tanggal, angka, medan tersembunyi, isian yang
+     dimatikan, contoh baris (<template>), dan nomor di data-salin-kecuali
+     tidak disentuh. Belum tersimpan sebelum Simpan. */
+  var JENIS_TEKS = ["text", "search", "email", "tel", "url", ""];
+
+  function pasangGanti() {
+    var form = document.getElementById("form-berkas");
+    if (!form || !document.querySelector("[data-ganti-buka]")) return;
+    var kecuali = (form.dataset.salinKecuali || "").split(/\s+/);
+
+    function medan(panel) {
+      return [].filter.call(panel.querySelectorAll("input[name],textarea[name]"), function (el) {
+        if (el.form !== form || el.closest("template") || el.closest(".ganti-panel")) return false;
+        if (el.readOnly || el.matches(":disabled") || kecuali.indexOf(el.name) >= 0) return false;
+        return el.tagName === "TEXTAREA" ||
+          JENIS_TEKS.indexOf((el.getAttribute("type") || "").toLowerCase()) >= 0;
+      });
+    }
+    function pola(cari, peka) {
+      return new RegExp(cari.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), peka ? "g" : "gi");
+    }
+    function hitung(daftar, re) {
+      var kali = 0, isian = 0;
+      daftar.forEach(function (el) {
+        var m = el.value.match(re);
+        if (m) { kali += m.length; isian++; }
+      });
+      return { kali: kali, isian: isian };
+    }
+
+    function tutup(kotak, tombol) {
+      kotak.remove();
+      tombol.setAttribute("aria-expanded", "false");
+      tombol.focus();
+    }
+
+    function buka(panel, tombol) {
+      var kotak = panel.querySelector(".ganti-panel");
+      if (kotak) { tutup(kotak, tombol); return; }
+      var id = "ganti-" + panel.id;
+      kotak = document.createElement("div");
+      kotak.className = "ganti-panel";
+      kotak.innerHTML =
+        '<div class="ganti-baris">' +
+        '<label>Teks dicari<input id="' + id + '-cari" autocomplete="off"></label>' +
+        '<label>Teks pengganti<input id="' + id + '-ganti" autocomplete="off"></label></div>' +
+        '<div class="ganti-baris"><label class="centang-sebaris"><input type="checkbox" id="' + id +
+        '-peka"> Cocokkan huruf besar/kecil</label>' +
+        '<button type="button" class="btn utama kecil" data-ganti-jalankan>Ganti semua</button>' +
+        '<button type="button" class="btn kecil" data-ganti-tutup>Batal</button></div>' +
+        '<div class="petunjuk">Hanya isian teks di tab ini. Nomor berkas, status, nomor ' +
+        'Risalah, dan nomor SK tidak ikut. Belum tersimpan sebelum <b>Simpan</b>.</div>' +
+        '<div data-ganti-hasil aria-live="polite"></div>';
+      tombol.parentNode.insertAdjacentElement("afterend", kotak);
+      tombol.setAttribute("aria-expanded", "true");
+      var cari = kotak.querySelector("#" + id + "-cari");
+      var ganti = kotak.querySelector("#" + id + "-ganti");
+      var peka = kotak.querySelector("#" + id + "-peka");
+      var hasil = kotak.querySelector("[data-ganti-hasil]");
+      var pesan = function (kelas, html) {
+        hasil.innerHTML = html ? '<div class="pesan ' + kelas + '" style="margin:.5rem 0 0"><div>' +
+          html + "</div></div>" : "";
+      };
+
+      function pratinjau() {
+        if (!cari.value) { pesan("", ""); return; }
+        var h = hitung(medan(panel), pola(cari.value, peka.checked));
+        pesan(h.kali ? "ingat" : "galat", h.kali
+          ? "Ditemukan <b>" + h.kali + " kali</b> di " + h.isian + " isian."
+          : "Teks itu tidak ditemukan di tab ini.");
+      }
+
+      function jalankan() {
+        if (!cari.value) { pesan("galat", "Isi dulu teks yang dicari."); cari.focus(); return; }
+        var re = pola(cari.value, peka.checked);
+        var baru = ganti.value;
+        var h = { kali: 0, isian: 0 };
+        medan(panel).forEach(function (el) {
+          var m = el.value.match(re);
+          if (!m) return;
+          /* Fungsi pengganti: "$&" dan kawan-kawan di teks pengganti tetap harfiah. */
+          var v = el.value.replace(re, function () { return baru; });
+          h.kali += m.length;
+          if (v === el.value) return;
+          el.value = v;
+          h.isian++;
+          el.classList.add("tersinkron");
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        pesan(h.isian ? "baik" : "ingat", h.isian
+          ? "<b>" + h.kali + " kali</b> diganti di " + h.isian + " isian. Periksa, lalu tekan <b>Simpan</b>."
+          : h.kali ? "Tidak ada yang berubah — teks penggantinya sama."
+                   : "Teks itu tidak ditemukan di tab ini.");
+      }
+
+      cari.addEventListener("input", pratinjau);
+      peka.addEventListener("change", pratinjau);
+      /* Mengetik di kotak ini bukan mengubah berkas: jangan sampai jaga-ubah
+         memperingatkan "belum tersimpan" hanya karena kolom pencariannya. */
+      ["input", "change"].forEach(function (j) {
+        kotak.addEventListener(j, function (ev) { ev.stopPropagation(); });
+      });
+      kotak.querySelector("[data-ganti-jalankan]").addEventListener("click", jalankan);
+      kotak.querySelector("[data-ganti-tutup]").addEventListener("click", function () {
+        tutup(kotak, tombol);
+      });
+      kotak.addEventListener("keydown", function (ev) {
+        /* Enter di sini tidak boleh mengirim form-berkas. */
+        if (ev.key === "Enter" && ev.target.tagName === "INPUT") { ev.preventDefault(); jalankan(); }
+        if (ev.key === "Escape") { ev.preventDefault(); tutup(kotak, tombol); }
+      });
+      cari.focus();
+    }
+
+    document.querySelectorAll("[data-ganti-buka]").forEach(function (tombol) {
+      var panel = document.getElementById(tombol.dataset.gantiBuka);
+      if (!panel) return;
+      tombol.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        buka(panel, tombol);
+      });
+    });
+  }
+
   function pasangJagaUbah() {
     var form = document.querySelector("form[data-jaga-ubah]");
     if (!form) return;
@@ -2383,6 +2511,7 @@
     pasangSusun();
     pasangSinkron();
     pasangSalin();
+    pasangGanti();
     pasangOcr();
     pasangUnggah();
     pasangJagaUbah();

@@ -283,6 +283,16 @@ def _kaki_langkah(i, n, petunjuk):
             f'{lewati}{maju}</div>')
 
 
+def _bilah_ganti(panel, boleh_ubah):
+    """Tombol "Cari & ganti" di atas panel tab berkas yang sudah ada. Panelnya
+    dirakit app.js (pasangGanti) dan hanya mengubah isian teks di panel itu;
+    tersimpan lewat Simpan biasa. Tab Cetak tidak berisian teks."""
+    if not boleh_ubah or panel == "p-terbit":
+        return ""
+    return ('<div class="ganti-bilah"><button type="button" class="btn kecil"'
+            f' data-ganti-buka="{e(panel)}" aria-expanded="false">Cari &amp; ganti</button></div>')
+
+
 def _tab(nama, butir):
     """Bilah tab. butir = (id_panel, label) atau (id_panel, label, lencana HTML).
     Peran ARIA dan panelnya dijodohkan app.js saat halaman dibuka."""
@@ -1402,7 +1412,7 @@ Yang dikosongkan tidak ikut tercetak.</p>
             ("p-asal", "Riwayat / hak asal"), ("p-dokumen", "Dokumen"),
             ("p-foto", "Foto lapangan", lencana_foto),
             ("p-sidang", "Sidang & dokumen terbit"), ("p-terbit", "Cetak", lencana)])
-        panel = chr(10).join(f'<div class="panel" id="{k}">{v}</div>'
+        panel = chr(10).join(f'<div class="panel" id="{k}">{_bilah_ganti(k, boleh_ubah)}{v}</div>'
                               for k, v in isi_panel.items())
 
     # Form cetak harus berada DI LUAR form-berkas: peramban membuang form bersarang.

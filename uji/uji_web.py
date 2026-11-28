@@ -406,6 +406,24 @@ class Berkas(Dasar):
         isi = self.klien(masuk=True).get("/berkas/baru").get_data(as_text=True)
         self.assertNotIn("data-salin-buka", isi)
 
+    def test_tiap_tab_berisian_punya_tombol_cari_ganti(self):
+        c = self.klien(masuk=True)
+        j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
+                                         "jenis_hak_dimohon": "HM",
+                                         "penerima_nama": "Cari Ganti"})
+        bid = j.headers["Location"].split("/berkas/")[1].split("?")[0]
+        isi = c.get(f"/berkas/{bid}").get_data(as_text=True)
+        tab = ("p-berkas", "p-pihak", "p-tanah", "p-asal", "p-dokumen", "p-foto", "p-sidang")
+        for kunci in tab:
+            self.assertIn(f'data-ganti-buka="{kunci}"', isi, kunci)
+        # Tab Cetak tidak berisian teks.
+        self.assertNotIn('data-ganti-buka="p-terbit"', isi)
+        self.assertEqual(isi.count("data-ganti-buka="), len(tab))
+
+    def test_berkas_baru_tanpa_tombol_cari_ganti(self):
+        isi = self.klien(masuk=True).get("/berkas/baru").get_data(as_text=True)
+        self.assertNotIn("data-ganti-buka", isi)
+
     def test_daftar_sumber_salin_berlabel_nama_penerima(self):
         c = self.klien(masuk=True)
         j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
@@ -678,6 +696,7 @@ class Rbac(Dasar):
         self.assertIn("baca-saja", isi, "isian mestinya dimatikan")
         self.assertNotIn("data-simpan-pintas", isi, "Ctrl+S tak boleh aktif di baca-saja")
         self.assertNotIn('type="submit" form="form-berkas">Simpan', isi)
+        self.assertNotIn("data-ganti-buka", isi, "cari & ganti tak boleh ada di baca-saja")
 
     # ----- salin isian kartu dari berkas lama
     def test_daftar_sumber_salin_hanya_berkas_yang_boleh_dilihat(self):
