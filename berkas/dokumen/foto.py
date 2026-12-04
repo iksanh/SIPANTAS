@@ -16,7 +16,7 @@ from .. import jalur
 
 DIR_FOTO = jalur.FOTO
 
-MINIMAL = 4                 # foto paling sedikit sebelum BAP boleh dicetak
+MINIMAL = 4                 # foto yang disarankan; kurang dari ini hanya peringatan
 SISI_MAKS = 1600            # piksel sisi terpanjang setelah diperkecil
 MUTU_JPEG = 85
 

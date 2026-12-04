@@ -366,7 +366,7 @@ Galat menghentikan cetak (`rute/berkas.py:121`); peringatan tidak.
 | Kegiatan selain `baru` wajib nomor sertipikat hak asal | galat | 815 |
 | Jenis hak berjangka: jangka waktu wajib dan ≤ `jangka_maks` | galat | 820-826 |
 | Panitia dipilih, ≥ 3 orang, **ganjil** — jumlah **termasuk kepala desa** yang ditambahkan otomatis | galat | 829-840 |
-| Foto lapangan (berkasnya ada di disk) ≥ 4 (`foto.MINIMAL`) | galat | 843 |
+| Foto lapangan (berkasnya ada di disk) ≥ 4 (`foto.MINIMAL`) | peringatan | 843 |
 | Urutan tanggal permohonan ≤ BAP ≤ Risalah ≤ SK | galat | 849-856 |
 | Tenggat 14 hari kerja surat tugas → Risalah (Senin–Jumat, **tanpa hari libur**, hari mulai tidak dihitung) | peringatan | 859-867, `util.py:132` |
 | Tanggal Risalah kosong; tanggal SK kosong (hanya bila kesimpulan `dikabulkan`) | peringatan | 870-875 |

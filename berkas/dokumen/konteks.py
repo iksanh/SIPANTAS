@@ -863,8 +863,8 @@ def periksa(k, berkas_id):
     # --- foto lapangan: dilampirkan BAP di halaman tersendiri
     n_foto = sum(1 for f in d["foto"] if f["ada"])
     if n_foto < foto.MINIMAL:
-        m.append(("galat", f"Foto lapangan baru {n_foto}, paling sedikit {foto.MINIMAL} — "
-                           "dilampirkan di halaman terakhir BAP. Unggah di tab Foto lapangan."))
+        m.append(("peringatan", f"Foto lapangan baru {n_foto}, sebaiknya paling sedikit "
+                                f"{foto.MINIMAL} — dilampirkan di halaman terakhir BAP. Unggah di tab Foto lapangan."))
 
     # --- urutan tanggal
     tp = util.tanggal(d.get("tanggal_permohonan"))

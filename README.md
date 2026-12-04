@@ -713,7 +713,8 @@ Tombol cetak mati selama masih ada kesalahan. Yang diperiksa antara lain:
 | Tenggat 14 hari kerja sejak surat tugas | Pasal 136 ayat (1) |
 | Kelengkapan dokumen permohonan | Pasal 54 |
 | NIK 16 digit, urutan tanggal, konsistensi luas | — |
-| Foto lapangan paling sedikit 4 | lampiran BAP |
+
+Foto lapangan kurang dari 4 hanya diingatkan; dokumen tetap bisa dicetak tanpa foto.
 
 ### Kata penyambung di kanan bawah halaman
 

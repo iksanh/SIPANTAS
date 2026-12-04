@@ -969,7 +969,7 @@ def _panel_foto(d):
                   f'Sudah memenuhi syarat minimal {minimal} foto.</div>')
     else:
         status = (f'<div class="pesan ingat" style="margin:0 0 .8rem"><b>{n} dari minimal '
-                  f'{minimal} foto.</b> Dokumen belum bisa dicetak sebelum fotonya lengkap.</div>')
+                  f'{minimal} foto.</b> Dokumen tetap bisa dicetak, tetapi sebaiknya fotonya dilengkapi.</div>')
     daftar = "".join(_baris_dinamis("foto", i + 1, _isi_foto(f))
                      for i, f in enumerate(d["foto"]))
     return f"""<div class="kartu"><h2>Foto lapangan</h2><div class="badan">
@@ -1392,7 +1392,7 @@ Yang dikosongkan tidak ikut tercetak.</p>
     else:
         lencana = "" if baru else '<span class="lencana hijau">✓</span>'
     n_foto = sum(1 for f in d["foto"] if f.get("ada"))
-    warna_foto = "hijau" if n_foto >= foto_lapang.MINIMAL else "merah"
+    warna_foto = "hijau" if n_foto >= foto_lapang.MINIMAL else "kuning"
     lencana_foto = "" if baru else f'<span class="lencana {warna_foto}">{n_foto}</span>'
     isi_panel = {"p-berkas": p_berkas, "p-pihak": p_pihak, "p-tanah": p_tanah,
                  "p-asal": p_asal, "p-dokumen": p_dok, "p-foto": p_foto,
