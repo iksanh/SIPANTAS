@@ -1005,7 +1005,7 @@ KLAUSA = [
 
 PENGATURAN_AWAL = [
     ("kantor_nama", "Kantor Pertanahan Kabupaten Bone Bolango"),
-    ("kantor_kode", "BPN.75.03"),
+    ("kantor_kode", "BPN-75.03"),
     ("kantor_kota", "Suwawa"),
     ("kepala_kantor_nama", "ILKHAM MOODUTO, S.H"),
     ("kepala_kantor_nip", "19821006 200604 1 002"),
@@ -1072,6 +1072,10 @@ def migrasi(k):
                   "WHERE kode=?", (kode_sk, varian, kode))
     # Namanya ikut tercetak di judul SK; 'Wakaf' saja bukan sebutan haknya.
     k.execute("UPDATE ref_jenis_hak SET nama='Hak Wakaf' WHERE kode='WAKAF' AND nama='Wakaf'")
+    # Kode kantor di nomor SK kini BPN-75.03. Hanya nilai bawaan lama yang diganti;
+    # nomor SK yang sudah terbit tidak disentuh.
+    k.execute("UPDATE pengaturan SET nilai='BPN-75.03' "
+              "WHERE kunci='kantor_kode' AND nilai='BPN.75.03'")
     # Jenis hak yang lahir sesudah basis datanya terisi. Hanya yang disebut di sini
     # yang disisipkan: jenis hak lain yang sengaja dihapus admin tidak dihidupkan lagi.
     # Basis data baru (tabelnya masih kosong) dibiarkan: seed() mengisi semuanya,

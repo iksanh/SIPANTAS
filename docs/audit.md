@@ -645,7 +645,7 @@ Contoh berkas: `.env.contoh`, `deploy/sipantas.env.contoh`.
 
 ### 5.4 Konfigurasi di basis data — tabel `pengaturan`
 
-`kantor_nama` "Kantor Pertanahan Kabupaten Bone Bolango", `kantor_kode` "BPN.75.03", `kantor_kota`
+`kantor_nama` "Kantor Pertanahan Kabupaten Bone Bolango", `kantor_kode` "BPN-75.03", `kantor_kota`
 "Suwawa", `kepala_kantor_nama`, `kepala_kantor_nip`, `kata_penyambung` "sk" (`db.py:895-903`).
 Akun awal **admin/admin123** di-seed (`db.py:927-929`).
 

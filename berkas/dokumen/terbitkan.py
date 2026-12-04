@@ -38,7 +38,7 @@ def nomor_risalah(k, berkas_id):
 
 
 def nomor_sk(k, berkas_id):
-    """Nomor SK per jenis hak per tahun: 33/HM/BPN.75.03/XII/2026"""
+    """Nomor SK per jenis hak per tahun: 33/HM/BPN-75.03/XII/2026"""
     d = konteks.muat(k, berkas_id)
     tgl = util.tanggal(d["sk"].get("tanggal"))
     if not tgl:

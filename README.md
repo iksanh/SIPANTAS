@@ -751,8 +751,8 @@ per tahun, dan tidak bisa terduplikasi:
 
 ```
 Risalah  12/2026
-SK       33/HGB/BPN.75.03/III/2026
-SK       1/HW/BPN.75.03/IX/2026      (tanah wakaf)
+SK       33/HGB/BPN-75.03/III/2026
+SK       1/HW/BPN-75.03/IX/2026      (tanah wakaf)
 ```
 
 Kode di tengah nomor SK diambil dari kolom *kode SK* pada matriks jenis hak, bukan dari
