@@ -556,6 +556,11 @@ DOKUMEN_BAKU_HAK = {
          "Dokumen kesesuaian tata ruang",
          "mis. Persetujuan Kesesuaian Kegiatan Pemanfaatan Ruang Nomor … tanggal … "
          "yang ditandatangani oleh …"),
+        # Akta Notaris, terpisah dari slot SPPF; tercetak di DATA PENDUKUNG Risalah.
+        ("akta_pf", "Akta Pernyataan Penguasaan Fisik",
+         "Akta Pernyataan Penguasaan Fisik",
+         "mis. Akta Pernyataan Penguasaan Fisik nomor … tanggal … yang dibuat dihadapan … "
+         "selaku Notaris di …"),
     ],
 }
 

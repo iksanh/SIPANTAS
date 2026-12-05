@@ -337,6 +337,24 @@ class HpBadanHukum(DasarWeb):
         self.assertNotIn("< 50 m", ris)
         self.assertNotIn(" ,", ris)
 
+    AKTA_PF = ("Akta Pernyataan Penguasaan Fisik nomor 12 tanggal 03 September 2026 yang "
+               "dibuat dihadapan Notaris PF, S.H., M.Kn. selaku Notaris di Kota Gorontalo")
+
+    def test_slot_akta_penguasaan_fisik(self):
+        c, bid = self._berkas(baku_akta_pf=self.AKTA_PF, baku_asli_akta_pf="Asli")
+        halaman = c.get(f"/berkas/{bid}").get_data(as_text=True)
+        self.assertIn("Akta Pernyataan Penguasaan Fisik</label>", halaman)
+        self.assertEqual(halaman.count('name="baku_akta_pf"'), 1)
+        # slot yang sudah ada tidak berubah
+        self.assertEqual(halaman.count('name="baku_sppf"'), 1)
+        self.assertIn(self.AKTA_PF, [r["uraian"] for r in self._muat(bid)["dokumen"]])
+        ris = self._teks(bid, "risalah")
+        self.assertIn("Asli " + self.AKTA_PF, ris)
+
+    def test_slot_akta_penguasaan_fisik_hanya_di_hpbh(self):
+        c, bid = self._berkas(jenis_hak_dimohon="HP")
+        self.assertNotIn('name="baku_akta_pf"', c.get(f"/berkas/{bid}").get_data(as_text=True))
+
     def test_risalah_dengan_asal_tanah(self):
         asal = "tanah bekas Hak Guna Usaha Nomor 1/Uji yang telah berakhir haknya"
         _, bid = self._berkas(asal_tanah_uraian=asal)
