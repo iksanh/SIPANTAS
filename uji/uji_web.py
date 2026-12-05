@@ -402,6 +402,18 @@ class Berkas(Dasar):
         for nama in ("nomor_berkas", "status", "risalah_nomor", "sk_nomor"):
             self.assertIn(nama, m.group(1).split())
 
+    def test_salin_dokumen_tambahan_bisa_dipilih(self):
+        """Kartu Dokumen tambahan & alas hak menyalin per dokumen yang dicentang
+        (app.js membaca data-salin-pilih); kartu lain tetap menimpa seluruhnya."""
+        c = self.klien(masuk=True)
+        j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
+                                         "jenis_hak_dimohon": "HM",
+                                         "penerima_nama": "Contoh Pilih"})
+        bid = j.headers["Location"].split("/berkas/")[1].split("?")[0]
+        isi = c.get(f"/berkas/{bid}").get_data(as_text=True)
+        self.assertIn('data-salin-kartu="dokumen" data-salin-pilih', isi)
+        self.assertEqual(isi.count("data-salin-pilih"), 1)
+
     def test_berkas_baru_tanpa_tombol_salin(self):
         isi = self.klien(masuk=True).get("/berkas/baru").get_data(as_text=True)
         self.assertNotIn("data-salin-buka", isi)

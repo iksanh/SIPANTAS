@@ -1108,16 +1108,19 @@ def _kepala_kendali(d):
             + unsur("NIB", t.get("nib")) + unsur("Desa/Kel.", letak) + "</p>")
 
 
-def _kepala_salin(kunci, judul, salin):
+def _kepala_salin(kunci, judul, salin, pilih=False):
     """Pembuka kartu formulir berkas: <div class="kartu"><h2>judul</h2>.
 
     salin=True menambahkan tombol "Salin dari…" — app.js (pasangSalin) membaca
     kartu ber-data-salin-kartu yang sama di halaman berkas lain, lalu
-    menimpakan isiannya ke kartu ini. `judul` sudah berupa HTML."""
+    menimpakan isiannya ke kartu ini. pilih=True (data-salin-pilih): baris
+    sumbernya ditampilkan dulu untuk dicari, dicentang, dan disunting; hanya
+    yang dicentang ditambahkan. `judul` sudah berupa HTML."""
     tombol = ('<button type="button" class="btn kecil salin-buka" data-salin-buka'
               ' title="Salin isian kartu ini dari berkas lain">Salin dari…</button>'
               if salin else "")
-    return f'<div class="kartu" data-salin-kartu="{kunci}"><h2>{judul}{tombol}</h2>'
+    tanda = " data-salin-pilih" if pilih else ""
+    return f'<div class="kartu" data-salin-kartu="{kunci}"{tanda}><h2>{judul}{tombol}</h2>'
 
 
 def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
@@ -1138,7 +1141,8 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
              "foto": [], "panitia_anggota": []}
     t, ris, sk_, pem = d["tanah"], d["risalah"], d["sk"], d["pemeriksaan"]
     # Tombol "Salin dari…" hanya bagi berkas tersimpan yang boleh diubah.
-    ks = lambda kunci, judul: _kepala_salin(kunci, judul, not baru and boleh_ubah)
+    ks = lambda kunci, judul, pilih=False: _kepala_salin(kunci, judul, not baru and boleh_ubah,
+                                                         pilih)
     penerima = konteks.penerima_hak(d) if not baru else {}
     kuasa = konteks.pihak_peran(d, "kuasa") if not baru else {}
     bh = (penerima.get("badan_hukum") or {}) if penerima else {}
@@ -1367,7 +1371,7 @@ Yang dikosongkan tidak ikut tercetak.</p>
 {_isian_baku(d, otomatis)}
 </div></div>
 
-{ks('dokumen', 'Dokumen tambahan &amp; alas hak')}<div class="badan">
+{ks('dokumen', 'Dokumen tambahan &amp; alas hak', pilih=True)}<div class="badan">
 <div class="baris-dinamis" data-dinamis="dokumen">
   {''.join(_baris_dinamis("dokumen", i + 1, _isi_dokumen(x)) for i, x in enumerate(sisa))}
   <template>{_baris_dinamis("dokumen", 0, _isi_dokumen())}</template>

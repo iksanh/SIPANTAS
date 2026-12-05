@@ -1082,6 +1082,20 @@ table.ocr-pratinjau tr.bentrok td{background:var(--ingat-lembut)}
 .salin-panel{padding:.8rem 1rem;border-bottom:1px solid var(--garis);background:var(--aksen-lembut)}
 .salin-panel .salin-baris{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.3rem 0}
 .salin-panel .salin-baris input{flex:1 1 18rem;min-width:0}
+.salin-pilih{margin-top:.7rem;padding-top:.6rem;border-top:1px solid var(--garis)}
+.salin-pilih-kepala{font-size:.88rem;margin-bottom:.2rem}
+.salin-panel .salin-baris .salin-semua{display:flex;align-items:center;gap:.35rem;margin:0;
+  font-size:.85rem;white-space:nowrap}
+.salin-panel .salin-baris .salin-semua input,.salin-centang input{flex:none;width:auto}
+.salin-pilih-daftar{display:flex;flex-direction:column;gap:.4rem;max-height:26rem;overflow:auto}
+.salin-butir{display:flex;gap:.6rem;align-items:flex-start;padding:.5rem .6rem;
+  border:1px solid var(--garis);border-radius:var(--r);background:var(--papan)}
+.salin-butir[hidden]{display:none}
+.salin-butir.terpilih{border-color:var(--aksen);box-shadow:0 0 0 1px var(--aksen)}
+.salin-butir>.isi{flex:1;min-width:0}
+.salin-centang{display:flex;align-items:center;gap:.3rem;margin:.3rem 0 0;font-weight:600;
+  font-size:.85rem;white-space:nowrap;cursor:pointer}
+.salin-kosong{margin:.4rem 0}
 /* cari & ganti per tab, jendela melayang (app.js pasangGanti, Ctrl+H) */
 .ganti-bilah{display:flex;justify-content:flex-end;margin:0 0 .5rem}
 .btn:not(.utama) kbd.pintas{border-color:var(--garis2);background:var(--papan2);color:var(--tinta2)}

@@ -2268,6 +2268,148 @@
       return n;
     }
 
+    /* Kartu ber-data-salin-pilih (Dokumen tambahan & alas hak): baris sumber
+       tidak langsung menimpa. Barisnya tampil di panel untuk dicari, dicentang,
+       dan disunting; "Salin yang dicentang" menambahkan barisnya (dengan
+       suntingannya) ke kartu ini, baris yang sudah ada dibiarkan. Isian di panel
+       tidak bernama (namanya di data-nama), jadi tidak ikut terkirim Simpan. */
+    function teksBaris(el) {
+      return [].map.call(el.querySelectorAll("textarea,input,select"), function (x) {
+        return x.tagName === "SELECT" ? (x.selectedOptions[0] || {}).textContent || "" : x.value;
+      }).join(" ").toLowerCase();
+    }
+
+    function tampilPilihan(kartu, sumber, panel, nama) {
+      var lama = panel.querySelector(".salin-pilih");
+      if (lama) lama.remove();
+      var wK = kartu.querySelector("[data-dinamis]");
+      var wS = wK && sumber.querySelector('[data-dinamis="' + wK.dataset.dinamis + '"]');
+      var baris = wS ? [].filter.call(wS.children, function (b) {
+        return b.classList.contains("baris"); }) : [];
+      var kotak = document.createElement("div");
+      kotak.className = "salin-pilih";
+      var idCari = "salin-cari-" + kartu.dataset.salinKartu;
+      kotak.innerHTML =
+        '<div class="salin-pilih-kepala"><b>' + baris.length + " dokumen</b> di " + nama +
+        '</div><div class="salin-baris"><input id="' + idCari + '" type="search"' +
+        ' autocomplete="off" aria-label="Cari dokumen"' +
+        ' placeholder="Cari dokumen, mis. surat kuasa…" data-salin-cari>' +
+        '<label class="salin-semua"><input type="checkbox" data-salin-semua> ' +
+        "Centang semua yang tampil</label></div>" +
+        '<div class="salin-pilih-daftar" data-salin-daftar></div>' +
+        '<p class="petunjuk salin-kosong" data-salin-kosong hidden></p>' +
+        '<div class="salin-baris"><button type="button" class="btn utama kecil"' +
+        " data-salin-tambah disabled>Salin yang dicentang (0)</button></div>";
+      panel.appendChild(kotak);
+      var daftarEl = kotak.querySelector("[data-salin-daftar]");
+      var cari = kotak.querySelector("[data-salin-cari]");
+      var semua = kotak.querySelector("[data-salin-semua]");
+      var kosong = kotak.querySelector("[data-salin-kosong]");
+      var tambah = kotak.querySelector("[data-salin-tambah]");
+
+      baris.forEach(function (b, i) {
+        var isi = b.querySelector(".isi");
+        if (!isi) return;
+        var butir = document.createElement("div");
+        butir.className = "salin-butir";
+        butir.innerHTML = '<label class="salin-centang"><input type="checkbox"' +
+          ' data-salin-centang aria-label="Salin dokumen ' + (i + 1) + '"> ' + (i + 1) +
+          '.</label><div class="isi"></div>';
+        var badan = butir.querySelector(".isi");
+        badan.appendChild(document.importNode(isi, true));
+        badan.querySelectorAll("[name]").forEach(function (el) {
+          el.dataset.nama = el.name;
+          el.removeAttribute("name");
+          el.removeAttribute("id");
+        });
+        daftarEl.appendChild(butir);
+      });
+
+      function tampil() {
+        return [].filter.call(daftarEl.children, function (b) { return !b.hidden; });
+      }
+      function hitung() {
+        var n = daftarEl.querySelectorAll("[data-salin-centang]:checked").length;
+        tambah.textContent = "Salin yang dicentang (" + n + ")";
+        tambah.disabled = !n;
+        var t = tampil();
+        var c = t.filter(function (b) {
+          return b.querySelector("[data-salin-centang]").checked; }).length;
+        semua.checked = t.length > 0 && c === t.length;
+        semua.indeterminate = c > 0 && c < t.length;
+        semua.disabled = !t.length;
+      }
+      function saring() {
+        var kata = cari.value.toLowerCase().split(/\s+/).filter(Boolean);
+        daftarEl.querySelectorAll(".salin-butir").forEach(function (b) {
+          var teks = teksBaris(b.querySelector(".isi"));
+          b.hidden = !kata.every(function (k) { return teks.indexOf(k) >= 0; });
+        });
+        var ada = tampil().length;
+        kosong.hidden = ada > 0;
+        kosong.textContent = !baris.length ? "Berkas itu tidak punya dokumen tambahan."
+          : "Tidak ada dokumen yang cocok dengan \u201c" + cari.value.trim() + "\u201d.";
+        hitung();
+      }
+
+      daftarEl.addEventListener("change", function (ev) {
+        if (ev.target.matches("[data-salin-centang]")) {
+          ev.target.closest(".salin-butir").classList.toggle("terpilih", ev.target.checked);
+        }
+        hitung();
+      });
+      // Menyunting isian sebuah dokumen berarti ingin menyalinnya.
+      daftarEl.addEventListener("input", function (ev) {
+        var b = ev.target.closest(".salin-butir");
+        var c = b && b.querySelector("[data-salin-centang]");
+        if (c && ev.target !== c && !c.checked) {
+          c.checked = true;
+          b.classList.add("terpilih");
+          hitung();
+        }
+      });
+      semua.addEventListener("change", function () {
+        tampil().forEach(function (b) {
+          b.querySelector("[data-salin-centang]").checked = semua.checked;
+          b.classList.toggle("terpilih", semua.checked);
+        });
+        hitung();
+      });
+      cari.addEventListener("input", saring);
+      cari.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") ev.preventDefault();
+      });
+
+      tambah.addEventListener("click", function () {
+        var contoh = wK.querySelector("template");
+        var n = 0;
+        daftarEl.querySelectorAll(".salin-butir").forEach(function (b) {
+          if (!b.querySelector("[data-salin-centang]").checked) return;
+          var frag = document.importNode(contoh.content, true);
+          var baru = frag.querySelector(".baris");
+          var asalEl = b.querySelectorAll("[data-nama]");
+          var tujuan = baru.querySelectorAll("[name]");
+          asalEl.forEach(function (s) {
+            var t = [].filter.call(tujuan, function (x) {
+              return x.name === s.dataset.nama; })[0];
+            if (t) t.value = s.value;
+          });
+          baru.classList.add("tersinkron");
+          wK.appendChild(frag);
+          n++;
+        });
+        urutanBerubah(wK);
+        kotak.remove();
+        hasil.innerHTML = '<div class="pesan baik" style="margin:.5rem 0 0"><div><b>' + n +
+          " dokumen</b> ditambahkan dari " + nama + ". Periksa, lalu tekan <b>Simpan</b>." +
+          "</div></div>";
+      });
+      var hasil = panel.querySelector("[data-salin-hasil]");
+
+      saring();
+      (baris.length ? cari : panel.querySelector("input")).focus();
+    }
+
     function tutupPanel(panel, tombol) {
       panel.remove();
       tombol.setAttribute("aria-expanded", "false");
@@ -2287,8 +2429,11 @@
         '<datalist id="' + idList + '"></datalist>' +
         '<button type="button" class="btn utama kecil" data-salin-jalankan>Salin</button>' +
         '<button type="button" class="btn kecil" data-salin-tutup>Batal</button></div>' +
-        '<div class="petunjuk">Isian kartu ini akan ditimpa. Nomor berkas, status, nomor ' +
-        'Risalah, dan nomor SK tidak ikut. Belum tersimpan sebelum <b>Simpan</b>.</div>' +
+        '<div class="petunjuk">' + (kartu.hasAttribute("data-salin-pilih")
+          ? "Dokumen berkas itu ditampilkan dulu: cari, centang, dan sunting yang perlu. " +
+            "Hanya yang dicentang ditambahkan; dokumen yang sudah ada tidak dihapus."
+          : "Isian kartu ini akan ditimpa. Nomor berkas, status, nomor Risalah, dan " +
+            "nomor SK tidak ikut.") + " Belum tersimpan sebelum <b>Simpan</b>.</div>" +
         '<div data-salin-hasil aria-live="polite"></div>';
       kartu.querySelector("h2").insertAdjacentElement("afterend", panel);
       tombol.setAttribute("aria-expanded", "true");
@@ -2320,6 +2465,11 @@
         ambilKartu(id, kartu.dataset.salinKartu).then(function (sumber) {
           if (!sumber) {
             pesan("galat", "Kartu ini tidak ada di berkas itu — jenis haknya mungkin berbeda.");
+            return;
+          }
+          if (kartu.hasAttribute("data-salin-pilih")) {
+            hasil.innerHTML = "";
+            tampilPilihan(kartu, sumber, panel, nama);
             return;
           }
           var n = salinIsian(kartu, sumber);
