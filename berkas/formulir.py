@@ -194,7 +194,7 @@ def simpan(k, f, berkas_id=None, pengguna_id=None):
     # Hak Pakai Badan Hukum; sama seperti rincian instansi, hanya ditulis bila
     # medannya ikut terkirim
     for kol in ("jenis_tanah", "keadaan_tanah", "jalan", "asal_tanah_uraian",
-                "dasar_perolehan", "pertimbangan_lapang"):
+                "dasar_perolehan", "pertimbangan_lapang", "alasan_selisih_luas"):
         if kol in f:
             c.execute(f"UPDATE bidang_tanah SET {kol}=? WHERE berkas_id=?",
                       (_n(satu(kol)), berkas_id))

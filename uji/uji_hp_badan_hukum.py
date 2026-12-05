@@ -399,6 +399,57 @@ class HpBadanHukum(DasarWeb):
         self.assertEqual(p2["hpbh_akta_pf"], "")
         self.assertEqual(p2["hpbh_akta_pf_tanggal"], "")
 
+    ALASAN = ("titik koordinat tanah tersebut sebagian berada diluar Persetujuan Kesesuaian "
+              "Kegiatan Pemanfaatan Ruang nomor 06122410317503001 tanggal 06 Desember 2024")
+    SELISIH = dict(luas_pbt="11106", luas_surat="4168", nomor_pbt="108/2026",
+                   tanggal_pbt="2026-11-26", nib="30051006.00408",
+                   baku_nomor_akta_pf="05", baku_tanggal_akta_pf="2026-09-01",
+                   baku_pejabat_akta_pf="Muhammad Reindra Parani, S.H., M.Kn",
+                   baku_wilayah_pejabat_akta_pf="Kabupaten Bone Bolango")
+
+    def _penanda(self, bid):
+        k = db.sambung()
+        try:
+            return konteks.penanda_hpbh(*konteks.bangun(k, bid))
+        finally:
+            k.close()
+
+    def test_penanda_selisih_luas(self):
+        c, bid = self._berkas(alasan_selisih_luas=self.ALASAN, **self.SELISIH)
+        p = self._penanda(bid)
+        self.assertEqual(
+            p["hpbh_selisih_teks"],
+            "Bahwa terdapat selisih luas 6.938 m² (enam ribu sembilan ratus tiga puluh "
+            "delapan meter persegi) antara Surat Tanah dan Akta Pernyataan Penguasaan Fisik "
+            "nomor 05 tanggal 01 September 2026 yang dibuat dihadapan Muhammad Reindra "
+            "Parani, S.H., M.Kn selaku Notaris di Kabupaten Bone Bolango dengan hasil "
+            "pengukuran kadastral seluas 11.106 m² (sebelas ribu seratus enam meter persegi) "
+            "sesuai Peta Bidang Tanah Nomor 108/2026 tanggal 26 November 2026, NIB. "
+            "30051006.00408 dikarenakan " + self.ALASAN)
+        self.assertEqual(p["hpbh_alasan_selisih"], self.ALASAN)
+        halaman = c.get(f"/berkas/{bid}").get_data(as_text=True)
+        self.assertEqual(halaman.count('name="alasan_selisih_luas"'), 1)
+        self.assertNotIn('type="hidden" name="alasan_selisih_luas"', halaman)
+
+    def test_penanda_selisih_luas_tanpa_akta_dan_alasan(self):
+        isian = {k: v for k, v in self.SELISIH.items() if "akta_pf" not in k}
+        _, bid = self._berkas(**isian)
+        teks = self._penanda(bid)["hpbh_selisih_teks"]
+        self.assertIn("antara Surat Tanah dengan hasil pengukuran kadastral", teks)
+        self.assertTrue(teks.endswith("NIB. 30051006.00408"), teks)
+
+    def test_penanda_selisih_luas_kosong_bila_tidak_ada_selisih(self):
+        _, bid = self._berkas(luas_pbt="850", luas_surat="850", alasan_selisih_luas=self.ALASAN)
+        self.assertEqual(self._penanda(bid)["hpbh_selisih_teks"], "")
+
+    def test_alasan_selisih_tidak_hilang_di_hp_biasa(self):
+        c, bid = self._berkas(alasan_selisih_luas=self.ALASAN)
+        c.post(f"/berkas/{bid}", data=self._form(jenis_hak_dimohon="HP",
+                                                  alasan_selisih_luas=self.ALASAN))
+        halaman = c.get(f"/berkas/{bid}").get_data(as_text=True)
+        self.assertIn('type="hidden" name="alasan_selisih_luas"', halaman)
+        self.assertEqual(self._muat(bid)["tanah"]["alasan_selisih_luas"], self.ALASAN)
+
     def test_slot_akta_penguasaan_fisik_hanya_di_hpbh(self):
         c, bid = self._berkas(jenis_hak_dimohon="HP")
         self.assertNotIn('name="baku_akta_pf"', c.get(f"/berkas/{bid}").get_data(as_text=True))
@@ -496,6 +547,7 @@ class HpBadanHukum(DasarWeb):
             self.assertIn(nama, halaman)
         self.assertIn("{{hpbh_tata_ruang_frasa}}", halaman)    # penandanya dikenali
         self.assertIn("{{hpbh_akta_pf}}", halaman)
+        self.assertIn("{{hpbh_selisih_teks}}", halaman)
 
 
 if __name__ == "__main__":

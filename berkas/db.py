@@ -233,8 +233,9 @@ CREATE TABLE IF NOT EXISTS bidang_tanah (
   -- surat peralihan yang dirujuk kalimat «diperoleh pemohon dari … berdasarkan …»
   jalan TEXT, asal_tanah_uraian TEXT, dasar_perolehan TEXT,
   -- dipakai tata naskah Hak Pakai Badan Hukum: hasil pemeriksaan lapangan yang
-  -- jadi pertimbangan (mis. berbatasan dengan sungai), satu baris satu kalimat «Bahwa …»
-  pertimbangan_lapang TEXT
+  -- jadi pertimbangan (mis. berbatasan dengan sungai), satu baris satu kalimat «Bahwa …»,
+  -- dan sebab selisih luasnya («… dikarenakan …», penanda hpbh_selisih_teks)
+  pertimbangan_lapang TEXT, alasan_selisih_luas TEXT
 );
 CREATE TABLE IF NOT EXISTS riwayat_perolehan (
   id INTEGER PRIMARY KEY,
@@ -1106,7 +1107,7 @@ def migrasi(k):
     for kolom in ("dasar_pembentukan", "jenis_instansi"):
         _tambah_kolom(k, "pihak_badan_hukum", kolom)
     for kolom in ("jenis_tanah", "keadaan_tanah", "jalan", "asal_tanah_uraian",
-                  "dasar_perolehan", "pertimbangan_lapang"):
+                  "dasar_perolehan", "pertimbangan_lapang", "alasan_selisih_luas"):
         _tambah_kolom(k, "bidang_tanah", kolom)
     # Sesi lama belum punya token CSRF. Diisikan satu per satu, bukan satu
     # nilai untuk semua: token yang sama di semua sesi sama saja dengan tidak

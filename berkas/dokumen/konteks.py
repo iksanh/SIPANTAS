@@ -1255,8 +1255,38 @@ def penanda_hpbh(c, d):
         "hpbh_tata_ruang_frasa": f" dan telah dilengkapi {tata_ruang}" if tata_ruang else "",
         "hpbh_pertimbangan": _daftar_pertimbangan(t.get("pertimbangan_lapang")),
         **_penanda_akta_pf(d),
+        "hpbh_selisih_teks": _selisih_hpbh(d),
+        "hpbh_alasan_selisih": (t.get("alasan_selisih_luas") or "").strip(),
     })
     return hasil
+
+
+def _selisih_hpbh(d):
+    """Kalimat selisih luas Hak Pakai Badan Hukum, untuk dipasang sendiri di template:
+    Bahwa terdapat selisih luas … antara Surat Tanah dan <Akta Pernyataan Penguasaan
+    Fisik> dengan hasil pengukuran kadastral seluas … sesuai Peta Bidang Tanah Nomor …
+    tanggal …, NIB. … dikarenakan <alasan>. Bagian yang datanya kosong dilewati;
+    tanpa selisih (luas surat/PBT kosong atau sama) kalimatnya kosong."""
+    t = d.get("tanah") or {}
+    lp, ls = t.get("luas_pbt"), t.get("luas_surat")
+    if lp is None or ls is None or int(lp) == int(ls):
+        return ""
+    akta = _penanda_akta_pf(d)["hpbh_akta_pf"]
+    kal = (f"Bahwa terdapat selisih luas {util.luas_teks(abs(int(lp) - int(ls)))} antara "
+           f"Surat Tanah{' dan ' + akta if akta else ''} dengan hasil pengukuran kadastral "
+           f"seluas {util.luas_teks(lp)}")
+    nomor = (t.get("nomor_pbt") or "").strip()
+    tgl = util.tanggal_panjang(t.get("tanggal_pbt")) if t.get("tanggal_pbt") else ""
+    if nomor or tgl:
+        kal += " sesuai Peta Bidang Tanah" + (f" Nomor {nomor}" if nomor else "") + (
+            f" tanggal {tgl}" if tgl else "")
+    nib = (t.get("nib") or "").strip()
+    if nib:
+        kal += f", NIB. {nib}"
+    alasan = (t.get("alasan_selisih_luas") or "").strip().rstrip(";.")
+    if alasan:
+        kal += f" dikarenakan {alasan}"
+    return kal
 
 
 def _penanda_akta_pf(d):

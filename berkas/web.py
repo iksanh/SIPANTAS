@@ -210,6 +210,10 @@ def _isian_tanah_hpbh(t):
       "satu baris satu kalimat, mis. «Bahwa … bidang tanah yang dimohon berbatasan langsung "
       "dengan sungai di sebelah timur dengan jarak < 50 m» — dicetak di data fisik dan "
       "analisis Risalah serta Menimbang SK; boleh kosong", baris=4)}
+{area("Alasan selisih luas", "alasan_selisih_luas", g("alasan_selisih_luas"),
+      "mis. titik koordinat tanah tersebut sebagian berada diluar Persetujuan Kesesuaian "
+      "Kegiatan Pemanfaatan Ruang nomor … tanggal … — dicetak «… dikarenakan …» di penanda "
+      "{{hpbh_selisih_teks}}; boleh kosong", baris=2)}
 {_tersembunyi({"keadaan_tanah": g("keadaan_tanah"), "dasar_perolehan": g("dasar_perolehan")})}"""
 
 
@@ -218,7 +222,8 @@ def _isian_tanah_khusus(d, t):
     ini tetap terkirim tersembunyi, supaya isinya tidak hilang."""
     if konteks.hak_pakai_badan_hukum(d):
         return _isian_tanah_hpbh(t)
-    pertimbangan = _tersembunyi({"pertimbangan_lapang": t.get("pertimbangan_lapang") or ""})
+    pertimbangan = _tersembunyi({"pertimbangan_lapang": t.get("pertimbangan_lapang") or "",
+                                 "alasan_selisih_luas": t.get("alasan_selisih_luas") or ""})
     if konteks.hgb_badan_hukum(d):
         return _isian_tanah_hgb(t) + pertimbangan
     return _isian_keadaan_tanah(d, t) + _tersembunyi(
@@ -3661,6 +3666,13 @@ Penguasaan Fisik nomor … tanggal … yang dibuat dihadapan … selaku Notaris 
 <code>{{{{hpbh_akta_pf_notaris}}}}</code>, <code>{{{{hpbh_akta_pf_notaris_di}}}}</code>, dan
 <code>{{{{hpbh_akta_pf_keaslian}}}}</code>. Awali paragrafnya dengan
 <code>{{{{?hpbh_akta_pf}}}}</code> supaya tidak tercetak bila aktanya belum diisi.</p>
+<p class="petunjuk" style="margin:0 0 .8rem">Selisih luas: <code>{{{{hpbh_selisih_teks}}}}</code>
+berisi «Bahwa terdapat selisih luas … antara Surat Tanah dan (Akta Pernyataan Penguasaan
+Fisik) dengan hasil pengukuran kadastral seluas … sesuai Peta Bidang Tanah Nomor … tanggal …,
+NIB. … dikarenakan …» — selisihnya dihitung dari luas PBT dan luas surat, alasannya dari isian
+<i>Alasan selisih luas</i> (tab Bidang tanah); <code>{{{{hpbh_alasan_selisih}}}}</code> berisi
+alasannya saja. Kosong bila tidak ada selisih: pakai <code>{{{{?hpbh_selisih_teks}}}}</code>.
+Penanda lama <code>{{{{selisih_teks}}}}</code> tidak berubah.</p>
 {"".join(set_kartu["hpbh"])}</div>
 <div class="panel" id="t-tugas">
 <p class="petunjuk" style="margin:0 0 .8rem">Satu template untuk semua jenis hak:
