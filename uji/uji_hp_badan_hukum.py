@@ -369,6 +369,36 @@ class HpBadanHukum(DasarWeb):
         c2, bid2 = self._berkas(baku_akta_pf=self.AKTA_PF, baku_nomor_akta_pf="05")
         self.assertIn(self.AKTA_PF, self._teks(bid2, "risalah"))
 
+    def test_penanda_akta_penguasaan_fisik(self):
+        _, bid = self._berkas(baku_asli_akta_pf="Asli", baku_nomor_akta_pf="05",
+                              baku_tanggal_akta_pf="2026-09-01",
+                              baku_pejabat_akta_pf="Muhammad Reindra Parani, S.H., M.Kn",
+                              baku_wilayah_pejabat_akta_pf="Kabupaten Bone Bolango")
+        k = db.sambung()
+        try:
+            c, d = konteks.bangun(k, bid)
+        finally:
+            k.close()
+        p = konteks.penanda_hpbh(c, d)
+        self.assertEqual(p["hpbh_akta_pf"],
+                         "Akta Pernyataan Penguasaan Fisik nomor 05 tanggal 01 September 2026 "
+                         "yang dibuat dihadapan Muhammad Reindra Parani, S.H., M.Kn selaku "
+                         "Notaris di Kabupaten Bone Bolango")
+        self.assertEqual(p["hpbh_akta_pf_nomor"], "05")
+        self.assertEqual(p["hpbh_akta_pf_tanggal"], "01 September 2026")
+        self.assertEqual(p["hpbh_akta_pf_notaris"], "Muhammad Reindra Parani, S.H., M.Kn")
+        self.assertEqual(p["hpbh_akta_pf_notaris_di"], "Kabupaten Bone Bolango")
+        self.assertEqual(p["hpbh_akta_pf_keaslian"], "Asli")
+        # berkas tanpa akta: penandanya kosong, bukan galat
+        _, bid2 = self._berkas()
+        k = db.sambung()
+        try:
+            p2 = konteks.penanda_hpbh(*konteks.bangun(k, bid2))
+        finally:
+            k.close()
+        self.assertEqual(p2["hpbh_akta_pf"], "")
+        self.assertEqual(p2["hpbh_akta_pf_tanggal"], "")
+
     def test_slot_akta_penguasaan_fisik_hanya_di_hpbh(self):
         c, bid = self._berkas(jenis_hak_dimohon="HP")
         self.assertNotIn('name="baku_akta_pf"', c.get(f"/berkas/{bid}").get_data(as_text=True))
@@ -465,6 +495,7 @@ class HpBadanHukum(DasarWeb):
         for nama in ("Risalah · Hak Pakai Badan Hukum", "SK · Hak Pakai Badan Hukum"):
             self.assertIn(nama, halaman)
         self.assertIn("{{hpbh_tata_ruang_frasa}}", halaman)    # penandanya dikenali
+        self.assertIn("{{hpbh_akta_pf}}", halaman)
 
 
 if __name__ == "__main__":

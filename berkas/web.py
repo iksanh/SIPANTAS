@@ -3654,6 +3654,13 @@ berawalan <code>hgb_</code>, mis. <code>{{{{hgb_asal_frasa}}}}</code> (asal Tana
 berawalan <code>hpbh_</code>, mis. <code>{{{{hpbh_tata_ruang_frasa}}}}</code> (kesesuaian tata
 ruang) dan <code>{{{{*hpbh_pertimbangan.uraian}}}}</code> (pertimbangan lapangan), diisi dari
 tab Pihak, Bidang tanah, dan Dokumen.</p>
+<p class="petunjuk" style="margin:0 0 .8rem">Akta Pernyataan Penguasaan Fisik (tab Dokumen,
+Dokumen baku): <code>{{{{hpbh_akta_pf}}}}</code> berisi kalimat utuhnya («Akta Pernyataan
+Penguasaan Fisik nomor … tanggal … yang dibuat dihadapan … selaku Notaris di …»); unsurnya
+<code>{{{{hpbh_akta_pf_nomor}}}}</code>, <code>{{{{hpbh_akta_pf_tanggal}}}}</code>,
+<code>{{{{hpbh_akta_pf_notaris}}}}</code>, <code>{{{{hpbh_akta_pf_notaris_di}}}}</code>, dan
+<code>{{{{hpbh_akta_pf_keaslian}}}}</code>. Awali paragrafnya dengan
+<code>{{{{?hpbh_akta_pf}}}}</code> supaya tidak tercetak bila aktanya belum diisi.</p>
 {"".join(set_kartu["hpbh"])}</div>
 <div class="panel" id="t-tugas">
 <p class="petunjuk" style="margin:0 0 .8rem">Satu template untuk semua jenis hak:

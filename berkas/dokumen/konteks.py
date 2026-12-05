@@ -1254,8 +1254,25 @@ def penanda_hpbh(c, d):
         "hpbh_tata_ruang": tata_ruang,
         "hpbh_tata_ruang_frasa": f" dan telah dilengkapi {tata_ruang}" if tata_ruang else "",
         "hpbh_pertimbangan": _daftar_pertimbangan(t.get("pertimbangan_lapang")),
+        **_penanda_akta_pf(d),
     })
     return hasil
+
+
+def _penanda_akta_pf(d):
+    """Slot Akta Pernyataan Penguasaan Fisik (tab Dokumen > Dokumen baku), untuk
+    dipasang sendiri di template HPBH. hpbh_akta_pf = kalimat utuh (yang diketik
+    di Uraian, atau disusun frasa_akta_pf); sisanya unsur-unsurnya. Belum diisi:
+    semuanya kosong, jadi {{?hpbh_akta_pf}} bisa membuang kalimatnya."""
+    r = _dokumen_khusus(d, "akta_pf") or {}
+    return {
+        "hpbh_akta_pf": _teks_dokumen(r) if r else "",
+        "hpbh_akta_pf_nomor": (r.get("nomor") or "").strip(),
+        "hpbh_akta_pf_tanggal": util.tanggal_panjang(r.get("tanggal")) if r.get("tanggal") else "",
+        "hpbh_akta_pf_notaris": (r.get("pejabat") or "").strip(),
+        "hpbh_akta_pf_notaris_di": (r.get("wilayah_pejabat") or "").strip(),
+        "hpbh_akta_pf_keaslian": ((r.get("keaslian") or "Asli") if r else ""),
+    }
 
 
 def _kecil_awal(s):
