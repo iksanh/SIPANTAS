@@ -411,8 +411,11 @@ class Berkas(Dasar):
                                          "penerima_nama": "Contoh Pilih"})
         bid = j.headers["Location"].split("/berkas/")[1].split("?")[0]
         isi = c.get(f"/berkas/{bid}").get_data(as_text=True)
-        self.assertIn('data-salin-kartu="dokumen" data-salin-pilih', isi)
-        self.assertEqual(isi.count("data-salin-pilih"), 1)
+        # Dokumen tambahan: baris yang dicentang ditambahkan.
+        self.assertIn('data-salin-kartu="dokumen" data-salin-pilih="baris"', isi)
+        # Dokumen baku: slot yang dicentang menimpa slot yang sama.
+        self.assertIn('data-salin-kartu="baku" data-salin-pilih="slot"', isi)
+        self.assertEqual(isi.count("data-salin-pilih"), 2)
 
     def test_berkas_baru_tanpa_tombol_salin(self):
         isi = self.klien(masuk=True).get("/berkas/baru").get_data(as_text=True)

@@ -2268,11 +2268,18 @@
       return n;
     }
 
-    /* Kartu ber-data-salin-pilih (Dokumen tambahan & alas hak): baris sumber
-       tidak langsung menimpa. Barisnya tampil di panel untuk dicari, dicentang,
-       dan disunting; "Salin yang dicentang" menambahkan barisnya (dengan
-       suntingannya) ke kartu ini, baris yang sudah ada dibiarkan. Isian di panel
-       tidak bernama (namanya di data-nama), jadi tidak ikut terkirim Simpan. */
+    /* Kartu ber-data-salin-pilih: isian sumber tidak langsung menimpa, tetapi
+       tampil di panel untuk dicari, dicentang, dan disunting.
+       - "baris" (Dokumen tambahan & alas hak): baris yang dicentang
+         ditambahkan ke kartu ini; baris yang sudah ada dibiarkan.
+       - "slot" (Dokumen baku): hanya slot sumber yang terisi yang tampil; slot
+         yang dicentang menimpa slot yang sama, slot lain tidak berubah.
+       Isian di panel tidak bernama (namanya di data-nama), jadi tidak ikut
+       terkirim Simpan; for/id dibuang supaya labelnya tidak menunjuk isian asli. */
+    function terisi(el) {
+      return [].some.call(el.querySelectorAll("textarea,input:not([type=hidden])"),
+        function (x) { return x.value.trim() !== ""; });
+    }
     function teksBaris(el) {
       return [].map.call(el.querySelectorAll("textarea,input,select"), function (x) {
         return x.tagName === "SELECT" ? (x.selectedOptions[0] || {}).textContent || "" : x.value;
@@ -2282,15 +2289,21 @@
     function tampilPilihan(kartu, sumber, panel, nama) {
       var lama = panel.querySelector(".salin-pilih");
       if (lama) lama.remove();
-      var wK = kartu.querySelector("[data-dinamis]");
+      var slot = kartu.dataset.salinPilih === "slot";
+      var wK = slot ? null : kartu.querySelector("[data-dinamis]");
       var wS = wK && sumber.querySelector('[data-dinamis="' + wK.dataset.dinamis + '"]');
-      var baris = wS ? [].filter.call(wS.children, function (b) {
-        return b.classList.contains("baris"); }) : [];
+      // Satuan yang bisa dicentang: isi tiap baris, atau tiap slot yang terisi.
+      var baris = slot
+        ? [].filter.call(sumber.querySelectorAll(".baku"), terisi)
+        : (wS ? [].filter.call(wS.children, function (b) {
+            return b.classList.contains("baris"); }).map(function (b) {
+              return b.querySelector(".isi"); }).filter(Boolean) : []);
+      var jenis = slot ? "dokumen baku terisi" : "dokumen";
       var kotak = document.createElement("div");
       kotak.className = "salin-pilih";
       var idCari = "salin-cari-" + kartu.dataset.salinKartu;
       kotak.innerHTML =
-        '<div class="salin-pilih-kepala"><b>' + baris.length + " dokumen</b> di " + nama +
+        '<div class="salin-pilih-kepala"><b>' + baris.length + " " + jenis + "</b> di " + nama +
         '</div><div class="salin-baris"><input id="' + idCari + '" type="search"' +
         ' autocomplete="off" aria-label="Cari dokumen"' +
         ' placeholder="Cari dokumen, mis. surat kuasa…" data-salin-cari>' +
@@ -2307,9 +2320,7 @@
       var kosong = kotak.querySelector("[data-salin-kosong]");
       var tambah = kotak.querySelector("[data-salin-tambah]");
 
-      baris.forEach(function (b, i) {
-        var isi = b.querySelector(".isi");
-        if (!isi) return;
+      baris.forEach(function (isi, i) {
         var butir = document.createElement("div");
         butir.className = "salin-butir";
         butir.innerHTML = '<label class="salin-centang"><input type="checkbox"' +
@@ -2317,10 +2328,16 @@
           '.</label><div class="isi"></div>';
         var badan = butir.querySelector(".isi");
         badan.appendChild(document.importNode(isi, true));
+        // Tombol, pratinjau, dan petunjuk slot hanya berguna di kartu aslinya.
+        badan.querySelectorAll("button,.pratinjau-sk,.petunjuk").forEach(function (x) {
+          x.remove(); });
+        badan.querySelectorAll("[id],label[for]").forEach(function (el) {
+          el.removeAttribute("id");
+          el.removeAttribute("for");
+        });
         badan.querySelectorAll("[name]").forEach(function (el) {
           el.dataset.nama = el.name;
           el.removeAttribute("name");
-          el.removeAttribute("id");
         });
         daftarEl.appendChild(butir);
       });
@@ -2342,12 +2359,17 @@
       function saring() {
         var kata = cari.value.toLowerCase().split(/\s+/).filter(Boolean);
         daftarEl.querySelectorAll(".salin-butir").forEach(function (b) {
-          var teks = teksBaris(b.querySelector(".isi"));
+          var isi = b.querySelector(".isi");
+          var judul = [].map.call(isi.querySelectorAll("label"), function (l) {
+            return l.textContent; }).join(" ").toLowerCase();
+          var teks = judul + " " + teksBaris(isi);
           b.hidden = !kata.every(function (k) { return teks.indexOf(k) >= 0; });
         });
         var ada = tampil().length;
         kosong.hidden = ada > 0;
-        kosong.textContent = !baris.length ? "Berkas itu tidak punya dokumen tambahan."
+        kosong.textContent = !baris.length ? (slot
+            ? "Dokumen baku berkas itu belum ada yang terisi."
+            : "Berkas itu tidak punya dokumen tambahan.")
           : "Tidak ada dokumen yang cocok dengan \u201c" + cari.value.trim() + "\u201d.";
         hitung();
       }
@@ -2381,10 +2403,25 @@
       });
 
       tambah.addEventListener("click", function () {
-        var contoh = wK.querySelector("template");
         var n = 0;
         daftarEl.querySelectorAll(".salin-butir").forEach(function (b) {
           if (!b.querySelector("[data-salin-centang]").checked) return;
+          if (slot) {
+            b.querySelectorAll("[data-nama]").forEach(function (s) {
+              var t = [].filter.call(kartu.querySelectorAll("[name]"), function (x) {
+                return x.name === s.dataset.nama && !x.closest(".salin-panel"); })[0];
+              if (!t || t.disabled) return;
+              if (t.tagName === "SELECT" && ![].some.call(t.options, function (o) {
+                return o.value === s.value; })) return;
+              t.value = s.value;
+              t.classList.add("tersinkron");
+              picu(t, "input");
+              picu(t, "change");
+            });
+            n++;
+            return;
+          }
+          var contoh = wK.querySelector("template");
           var frag = document.importNode(contoh.content, true);
           var baru = frag.querySelector(".baris");
           var asalEl = b.querySelectorAll("[data-nama]");
@@ -2398,11 +2435,11 @@
           wK.appendChild(frag);
           n++;
         });
-        urutanBerubah(wK);
+        if (wK) urutanBerubah(wK);
         kotak.remove();
         hasil.innerHTML = '<div class="pesan baik" style="margin:.5rem 0 0"><div><b>' + n +
-          " dokumen</b> ditambahkan dari " + nama + ". Periksa, lalu tekan <b>Simpan</b>." +
-          "</div></div>";
+          (slot ? " dokumen baku</b> disalin dari " : " dokumen</b> ditambahkan dari ") +
+          nama + ". Periksa, lalu tekan <b>Simpan</b>.</div></div>";
       });
       var hasil = panel.querySelector("[data-salin-hasil]");
 
@@ -2429,7 +2466,10 @@
         '<datalist id="' + idList + '"></datalist>' +
         '<button type="button" class="btn utama kecil" data-salin-jalankan>Salin</button>' +
         '<button type="button" class="btn kecil" data-salin-tutup>Batal</button></div>' +
-        '<div class="petunjuk">' + (kartu.hasAttribute("data-salin-pilih")
+        '<div class="petunjuk">' + (kartu.dataset.salinPilih === "slot"
+          ? "Dokumen baku berkas itu yang terisi ditampilkan dulu: cari, centang, dan " +
+            "sunting yang perlu. Hanya slot yang dicentang yang ditimpa; slot lain tetap."
+          : kartu.hasAttribute("data-salin-pilih")
           ? "Dokumen berkas itu ditampilkan dulu: cari, centang, dan sunting yang perlu. " +
             "Hanya yang dicentang ditambahkan; dokumen yang sudah ada tidak dihapus."
           : "Isian kartu ini akan ditimpa. Nomor berkas, status, nomor Risalah, dan " +

@@ -1108,18 +1108,19 @@ def _kepala_kendali(d):
             + unsur("NIB", t.get("nib")) + unsur("Desa/Kel.", letak) + "</p>")
 
 
-def _kepala_salin(kunci, judul, salin, pilih=False):
+def _kepala_salin(kunci, judul, salin, pilih=""):
     """Pembuka kartu formulir berkas: <div class="kartu"><h2>judul</h2>.
 
     salin=True menambahkan tombol "Salin dari…" — app.js (pasangSalin) membaca
     kartu ber-data-salin-kartu yang sama di halaman berkas lain, lalu
-    menimpakan isiannya ke kartu ini. pilih=True (data-salin-pilih): baris
-    sumbernya ditampilkan dulu untuk dicari, dicentang, dan disunting; hanya
-    yang dicentang ditambahkan. `judul` sudah berupa HTML."""
+    menimpakan isiannya ke kartu ini. pilih (data-salin-pilih): isian
+    sumbernya ditampilkan dulu untuk dicari, dicentang, dan disunting —
+    "baris": baris dinamis yang dicentang ditambahkan; "slot": slot tetap
+    (.baku) yang dicentang menimpa slot yang sama. `judul` sudah berupa HTML."""
     tombol = ('<button type="button" class="btn kecil salin-buka" data-salin-buka'
               ' title="Salin isian kartu ini dari berkas lain">Salin dari…</button>'
               if salin else "")
-    tanda = " data-salin-pilih" if pilih else ""
+    tanda = f' data-salin-pilih="{pilih}"' if pilih else ""
     return f'<div class="kartu" data-salin-kartu="{kunci}"{tanda}><h2>{judul}{tombol}</h2>'
 
 
@@ -1141,7 +1142,7 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
              "foto": [], "panitia_anggota": []}
     t, ris, sk_, pem = d["tanah"], d["risalah"], d["sk"], d["pemeriksaan"]
     # Tombol "Salin dari…" hanya bagi berkas tersimpan yang boleh diubah.
-    ks = lambda kunci, judul, pilih=False: _kepala_salin(kunci, judul, not baru and boleh_ubah,
+    ks = lambda kunci, judul, pilih="": _kepala_salin(kunci, judul, not baru and boleh_ubah,
                                                          pilih)
     penerima = konteks.penerima_hak(d) if not baru else {}
     kuasa = konteks.pihak_peran(d, "kuasa") if not baru else {}
@@ -1365,13 +1366,13 @@ sendiri. Baris terakhir otomatis berakhir dengan titik.</div>
     slot_tampil = {x[0] for x in db.dokumen_baku(d.get("jenis_hak_dimohon"))}
     sisa = [x for x in d["dokumen"] if (x["kategori"] or "") not in slot_tampil]
     unggah_dok = "" if baru or not boleh_ubah else _panel_unggah(d, baru=False)
-    p_dok = unggah_dok + f"""{ks('baku', 'Dokumen baku')}<div class="badan">
+    p_dok = unggah_dok + f"""{ks('baku', 'Dokumen baku', pilih='slot')}<div class="badan">
 <p class="petunjuk">Satu kesatuan dengan formulir permohonan: slotnya tetap, tinggal diisi.
 Yang dikosongkan tidak ikut tercetak.</p>
 {_isian_baku(d, otomatis)}
 </div></div>
 
-{ks('dokumen', 'Dokumen tambahan &amp; alas hak', pilih=True)}<div class="badan">
+{ks('dokumen', 'Dokumen tambahan &amp; alas hak', pilih='baris')}<div class="badan">
 <div class="baris-dinamis" data-dinamis="dokumen">
   {''.join(_baris_dinamis("dokumen", i + 1, _isi_dokumen(x)) for i, x in enumerate(sisa))}
   <template>{_baris_dinamis("dokumen", 0, _isi_dokumen())}</template>
