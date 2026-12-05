@@ -2828,6 +2828,88 @@
     });
   }
 
+  /* ------------- SK kolektif dari daftar berkas ------------- */
+  /* Centang berkas Hak Milik di satu desa, lalu "SK kolektif" membuka dialog
+     data kegiatan (web._dialog_kolektif). Syaratnya diperiksa di sini supaya
+     petugas langsung tahu, dan diperiksa lagi di server (sk_kolektif.periksa).
+     Shift+klik mencentang satu rentang. Isian kegiatan diingat di peramban. */
+  function pasangKolektif() {
+    var form = document.querySelector("form[data-sk-kolektif]");
+    if (!form) return;
+    var dialog = form.querySelector(".kolektif-dialog");
+    var buka = form.querySelector("[data-kolektif-buka]");
+    var info = form.querySelector("[data-kolektif-jumlah]");
+    var semua = form.querySelector("[data-pilih-semua]");
+    var awal = info.textContent, KUNCI = "sk-kolektif-isian", terakhir = null;
+
+    function kotak() { return [].slice.call(form.querySelectorAll('input[name="id"]')); }
+    function terpilih() { return kotak().filter(function (x) { return x.checked; }); }
+    function masalah(c) {
+      if (c.length < 2) return "centang minimal dua berkas";
+      if (c.some(function (x) { return x.dataset.hak !== "HM"; }))
+        return "SK kolektif hanya untuk Hak Milik";
+      if (c.some(function (x) { return !x.dataset.desa; }))
+        return "ada berkas yang letak tanahnya belum diisi";
+      var desa = {};
+      c.forEach(function (x) { desa[x.dataset.desa] = 1; });
+      var n = Object.keys(desa).length;
+      return n > 1 ? "berkasnya tersebar di " + n + " desa, harus satu desa" : "";
+    }
+    function segarkan() {
+      var semuaKotak = kotak(), c = terpilih(), m = masalah(c);
+      info.textContent = !c.length ? awal :
+        c.length + " berkas dipilih · " + (m || c[0].dataset.desa);
+      info.classList.toggle("kolektif-salah", !!(c.length && m));
+      buka.disabled = !!m;
+      semua.checked = c.length > 0 && c.length === semuaKotak.length;
+      semua.indeterminate = c.length > 0 && c.length < semuaKotak.length;
+      semuaKotak.forEach(function (x) { x.closest("tr").classList.toggle("terpilih", x.checked); });
+    }
+
+    form.addEventListener("click", function (ev) {
+      var x = ev.target;
+      if (!(x.matches && x.matches('input[name="id"]'))) return;
+      var daftar = kotak();
+      if (ev.shiftKey && terakhir && terakhir !== x) {
+        var a = daftar.indexOf(terakhir), b = daftar.indexOf(x);
+        daftar.slice(Math.min(a, b), Math.max(a, b) + 1)
+          .forEach(function (y) { y.checked = x.checked; });
+      }
+      terakhir = x;
+    });
+    form.addEventListener("change", function (ev) {
+      if (ev.target === semua) {
+        kotak().forEach(function (x) { x.checked = semua.checked; });
+      }
+      if (ev.target === semua || ev.target.name === "id") segarkan();
+    });
+
+    var ingat = [].slice.call(dialog.querySelectorAll("[data-ingat]"));
+    buka.addEventListener("click", function () {
+      var simpan = {};
+      try { simpan = JSON.parse(localStorage.getItem(KUNCI) || "{}"); } catch (e) {}
+      ingat.forEach(function (x) { if (!x.value && simpan[x.name]) x.value = simpan[x.name]; });
+      var tahun = form.querySelector('[name="tahun_kegiatan"]');
+      if (!tahun.value) tahun.value = new Date().getFullYear();
+      var c = terpilih();
+      dialog.querySelector("[data-kolektif-ringkas]").textContent =
+        c.length + " bidang Hak Milik · " + c[0].dataset.desa;
+      dialog.showModal();
+      ingat[0].focus();
+    });
+    form.querySelector("[data-kolektif-tutup]").addEventListener("click", function () {
+      dialog.close();
+    });
+    form.addEventListener("submit", function () {
+      var simpan = {};
+      ingat.forEach(function (x) { simpan[x.name] = x.value; });
+      try { localStorage.setItem(KUNCI, JSON.stringify(simpan)); } catch (e) {}
+      /* Unduhannya tidak berpindah halaman, jadi dialognya ditutup sendiri. */
+      setTimeout(function () { dialog.close(); }, 0);
+    });
+    segarkan();
+  }
+
   function pasangJagaUbah() {
     var form = document.querySelector("form[data-jaga-ubah]");
     if (!form) return;
@@ -2868,6 +2950,7 @@
     pasangUbahHuruf();
     pasangOcr();
     pasangUnggah();
+    pasangKolektif();
     pasangJagaUbah();
   });
 })();

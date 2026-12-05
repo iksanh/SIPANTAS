@@ -9,7 +9,7 @@ import urllib.parse as up
 
 from . import db, izin, jalur, pemeliharaan, pradaftar, sinkron, util, wilayah
 from . import susun_kelengkapan as SUSUN
-from .dokumen import foto as foto_lapang, konteks, templat
+from .dokumen import foto as foto_lapang, konteks, sk_kolektif, templat
 
 KEGIATAN = [("baru", "Pemberian hak baru"), ("perpanjangan", "Perpanjangan jangka waktu"),
             ("pembaruan", "Pembaruan hak"), ("peningkatan", "Peningkatan hak")]
@@ -638,6 +638,36 @@ def _saringan_aktif(saringan):
             f'{"".join(cap)}<a class="btn hantu kecil" href="{e(bersih)}">Hapus semua</a></div>')
 
 
+def _dialog_kolektif():
+    """Isian data kegiatan untuk SK kolektif (rute /berkas/sk-kolektif).
+    Berada di dalam form daftar supaya ikut terkirim bersama centangnya;
+    isian terakhir diingat app.js (pasangKolektif) di localStorage."""
+    # id berawalan kol_ : saringan di atas tabel sudah memakai f_kegiatan
+    def isi(label, nama, tipe="text", petunjuk="", atribut=""):
+        return bidang(label, nama, tipe=tipe, petunjuk=petunjuk,
+                      atribut=atribut).replace(f'"f_{nama}"', f'"kol_{nama}"')
+    return f"""<dialog class="kolektif-dialog" aria-labelledby="kolektif-judul">
+<div class="kolektif-kepala"><h2 id="kolektif-judul">SK kolektif</h2>
+  <p class="petunjuk" data-kolektif-ringkas></p></div>
+<div class="grid g2">
+  {isi("Nama kegiatan", "kegiatan", atribut='placeholder="Lintas Sektor (Masyarakat Berpenghasilan Rendah)" data-ingat')}
+  {isi("Tahun kegiatan", "tahun_kegiatan", tipe="number", atribut='min="2000" max="2100" data-ingat')}
+  {isi("Nomor SK CPCL", "nomor_sk_cpcl", atribut='placeholder="183/SK-75.03.HP.01.02/XI/2026" data-ingat')}
+  {isi("Tanggal SK CPCL", "tanggal_sk_cpcl", tipe="date", atribut="data-ingat")}
+  {isi("Jumlah bidang CPCL", "jumlah_cpcl", tipe="number", atribut='min="1" data-ingat')}
+  {isi("Tanggal surat permohonan", "tanggal_permohonan", tipe="date",
+       petunjuk="Kosongkan untuk memakai tanggal permohonan paling awal.")}
+</div>
+<p class="petunjuk">Nomor SK dikosongkan (konsep) dan tidak ada yang tersimpan ke berkas.
+Hanya berkas yang dicentang di halaman ini yang ikut: saring per desa dan tampilkan
+100 per halaman bila berkasnya banyak.</p>
+<div class="kolektif-aksi">
+  <button type="button" class="btn" data-kolektif-tutup>Batal</button>
+  <button type="submit" class="btn utama">Unduh SK kolektif</button>
+</div>
+</dialog>"""
+
+
 def halaman_daftar(k, pengguna, baris, ringkasan, pesan=None, tersaring=None, saringan=None):
     """baris = semua berkas yang boleh dilihat (untuk ringkasan dan hitungan
     dropdown); tersaring = yang lolos saringan, lalu dipotong per halaman."""
@@ -664,6 +694,9 @@ def halaman_daftar(k, pengguna, baris, ringkasan, pesan=None, tersaring=None, sa
     for b in potong:
         warna = {"selesai": "hijau", "ditolak": "merah", "diperiksa": "kuning"}.get(b["status"], "abu")
         tr.append(f"""<tr>
+  <td class="pilih"><input type="checkbox" name="id" value="{b['id']}"
+      data-hak="{e(b['kode_hak'] or '')}" data-desa="{e(b['desa'] or '')}"
+      aria-label="Pilih berkas {b['id']:04d}"></td>
   <td class="nomor">{b['id']:04d}</td>
   <td><a href="/berkas/{b['id']}"><b>{e(b['penerima'] or '(tanpa nama)')}</b></a>
       {'<div class="petunjuk">a.n. kuasa ' + e(b['kuasa']) + '</div>' if b['kuasa'] else ''}</td>
@@ -679,13 +712,22 @@ def halaman_daftar(k, pengguna, baris, ringkasan, pesan=None, tersaring=None, sa
 
     ada_saringan = any(saringan[x] for x, _ in SARINGAN)
     if tr:
-        tabel = f"""<div class="kartu"><div class="badan rapat"><div class="tabel-bungkus">
+        tabel = f"""<form method="post" action="/berkas/sk-kolektif" data-sk-kolektif>
+<input type="hidden" name="kembali" value="{e(_alamat_daftar(saringan))}">
+<div class="kartu"><div class="badan rapat">
+<div class="kolektif-bilah"><span class="petunjuk" data-kolektif-jumlah aria-live="polite">Centang
+  berkas Hak Milik di satu desa untuk membuat SK kolektif.</span>
+  <button type="button" class="btn kecil" data-kolektif-buka disabled>SK kolektif</button></div>
+<div class="tabel-bungkus">
 <table><thead><tr>
+  <th class="pilih"><input type="checkbox" data-pilih-semua
+      aria-label="Pilih semua berkas di halaman ini"></th>
   <th>No</th><th>Penerima hak</th><th>Hak</th><th>Letak</th>
   <th style="text-align:right">Luas m²</th><th>Risalah</th><th>SK</th><th>Status</th>
   <th>Pemilik</th>
 </tr></thead><tbody>{''.join(tr)}</tbody></table></div>
-{_paging(saringan, kini, akhir, awal, ujung, len(tersaring))}</div></div>"""
+{_paging(saringan, kini, akhir, awal, ujung, len(tersaring))}</div></div>
+{_dialog_kolektif()}</form>"""
     elif baris:
         tabel = (f'<div class="kartu"><div class="kosong"><b>Tidak ada berkas yang cocok</b>'
                  f'<span>Coba kata cari lain, atau longgarkan saringannya.</span>'
@@ -3465,6 +3507,8 @@ def bagian_template(k, kunci):
     if kunci == "penanda":
         return _katalog_penanda(k)
     if kunci.startswith("tpl-") and kunci[4:] in templat.JENIS:
+        if kunci[4:] == sk_kolektif.JENIS:
+            return _isi_template(templat.info(kunci[4:]), sk_kolektif.contoh())
         c, _ = konteks.konteks_contoh(k)
         return _isi_template(templat.info(kunci[4:]), c)
     return ""
@@ -3550,10 +3594,13 @@ def halaman_template(k, pengguna, pesan=None, terbuka=None):
     # ketiga supaya tidak ikut menumpuk di bawah daftar template.
     set_kartu = {"": [], "wakaf": [], "hp": [], "hptp": [], "hgbbh": [], "hpbh": [],
                  templat.VARIAN_LOKET: [],
-                 templat.VARIAN_TUGAS: []}
+                 templat.VARIAN_TUGAS: [],
+                 templat.VARIAN_KOLEKTIF: []}
     for j in templat.JENIS:
         info = templat.info(j)
-        ringkas, cap = _kepala_template(info, c)
+        # SK kolektif punya penanda sendiri (bukan penanda satu berkas)
+        ringkas, cap = _kepala_template(info, sk_kolektif.contoh()
+                                        if j == sk_kolektif.JENIS else c)
         set_kartu[info.get("varian") or ""].append(
             lipat("tpl-" + j, info["nama"], ringkas, cap))
 
@@ -3566,6 +3613,7 @@ Buka kartunya untuk mengunduh, mengganti, atau melihat penandanya.</p></div></di
                    ("t-hgbbh", "HGB Badan Hukum"),
                    ("t-hpbh", "Hak Pakai Badan Hukum"),
                    ("t-tugas", "Surat tugas"),
+                   ("t-kolektif", "SK kolektif"),
                    ("t-loket", "Cetakan loket"),
                    ("t-penanda", "Penanda & cara pakai")])}
 <div class="panel" id="t-hm">{"".join(set_kartu[""])}</div>
@@ -3600,6 +3648,13 @@ bunyi <code>{{{{st_dasar}}}}</code> ("Permohonan Hak Milik … An. …") dan ala
 diisi dari data berkas. Nomor dan tanggal pelaksanaan sengaja dikosongkan untuk
 ditulis tangan.</p>
 {"".join(set_kartu[templat.VARIAN_TUGAS])}</div>
+<div class="panel" id="t-kolektif">
+<p class="petunjuk" style="margin:0 0 .8rem">Dirakit dari berkas Hak Milik satu desa yang
+dicentang di daftar berkas. Lampirannya satu baris per bidang lewat
+<code>{{{{*bidang.nama}}}}</code>, <code>{{{{*bidang.nib}}}}</code>, dan kawan-kawannya; data
+kegiatan (<code>{{{{kegiatan}}}}</code>, <code>{{{{nomor_sk_cpcl}}}}</code>, …) diisi petugas saat
+mengunduh. Nomor SK sengaja dikosongkan.</p>
+{"".join(set_kartu[templat.VARIAN_KOLEKTIF])}</div>
 <div class="panel" id="t-loket">
 <p class="petunjuk" style="margin:0 0 .8rem">Dipakai menu Pradaftar, berlaku untuk
 semua jenis hak. Formulir jenis hak lain cukup ditambahkan sebagai

@@ -11,8 +11,9 @@ import urllib.parse as up
 from flask import Blueprint, g, jsonify, redirect, request
 
 from .. import aiw, formulir, izin, kabar, pbt, referensi, riwayat_teks, unggah, web
-from ..dokumen import foto, konteks, terbitkan
+from ..dokumen import foto, konteks, sk_kolektif, terbitkan
 from ..util import ke_int
+from .unduhan import DOCX, _lampiran
 
 bp = Blueprint("berkas", __name__)
 
@@ -104,6 +105,34 @@ def urai_riwayat():
     if len(teks) > riwayat_teks.BATAS_TEKS:
         return jsonify({"galat": "Tulisannya terlalu panjang."}), 413
     return jsonify(riwayat_teks.urai(teks))
+
+
+# ------------------------------------------------------------- SK kolektif
+def _kembali_daftar():
+    """Alamat daftar berkas yang dikirim formulir, tanpa kabar lamanya.
+    Selain alamat /berkas di aplikasi ini, kembali ke /berkas polos."""
+    alamat = request.form.get("kembali") or ""
+    bagian = up.urlsplit(alamat)
+    if bagian.scheme or bagian.netloc or bagian.path not in ("/", "/berkas"):
+        return "/berkas", []
+    tanya = [(a, b) for a, b in up.parse_qsl(bagian.query)
+             if a not in ("pesan", "galat", "baik")]
+    return "/berkas", tanya
+
+
+@bp.post("/berkas/sk-kolektif")
+def sk_kolektif_unduh():
+    """Konsep SK kolektif dari berkas yang dicentang di daftar. Tidak menulis
+    apa pun: nomor SK dikosongkan, dokumennya langsung dikirim."""
+    ids = sorted({i for i in (ke_int(x) for x in request.form.getlist("id")) if i})
+    for bid in ids:
+        izin.pastikan_lihat(g.k, bid)
+    galat = sk_kolektif.periksa(g.k, ids)
+    if galat:
+        jalur, tanya = _kembali_daftar()
+        return redirect(jalur + "?" + up.urlencode(tanya + [("galat", " ".join(galat))]), 303)
+    isi, nama = sk_kolektif.rakit(g.k, ids, request.form)
+    return _lampiran(isi.getvalue(), DOCX, nama)
 
 
 # ------------------------------------------------------------------- simpan

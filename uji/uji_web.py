@@ -883,10 +883,10 @@ class Tampilan(Dasar):
         self.assertEqual(self._tombol_tab(isi), urut)
         self.assertEqual(self._panel(isi), urut)
 
-    def test_template_dipecah_sembilan_tab(self):
+    def test_template_dipecah_sepuluh_tab(self):
         isi = self.klien(masuk=True).get("/template").get_data(as_text=True)
         urut = ["t-hm", "t-wakaf", "t-hp", "t-hptp", "t-hgbbh", "t-hpbh", "t-tugas",
-                "t-loket", "t-penanda"]
+                "t-kolektif", "t-loket", "t-penanda"]
         self.assertEqual(self._tombol_tab(isi), urut)
         self.assertEqual(self._panel(isi), urut)
 
@@ -900,7 +900,8 @@ class Tampilan(Dasar):
         hptp = isi.split('id="t-hptp"')[1].split('id="t-hgbbh"')[0]
         hgbbh = isi.split('id="t-hgbbh"')[1].split('id="t-hpbh"')[0]
         hpbh = isi.split('id="t-hpbh"')[1].split('id="t-tugas"')[0]
-        tugas = isi.split('id="t-tugas"')[1].split('id="t-loket"')[0]
+        tugas = isi.split('id="t-tugas"')[1].split('id="t-kolektif"')[0]
+        kolektif = isi.split('id="t-kolektif"')[1].split('id="t-loket"')[0]
         loket = isi.split('id="t-loket"')[1].split('id="t-penanda"')[0]
         self.assertEqual(sorted(re.findall(r'id="b-(tpl-[\w-]+)"', hp)),
                          ["tpl-bap-hp", "tpl-risalah-hp", "tpl-sk-hp"])
@@ -914,6 +915,9 @@ class Tampilan(Dasar):
         # surat tugas juga berlaku untuk semua jenis hak: tabnya sendiri
         self.assertEqual(sorted(re.findall(r'id="b-(tpl-[\w-]+)"', tugas)),
                          ["tpl-surat_tugas"])
+        # SK kolektif dirakit dari banyak berkas, bukan satu: tabnya sendiri
+        self.assertEqual(sorted(re.findall(r'id="b-(tpl-[\w-]+)"', kolektif)),
+                         ["tpl-sk_kolektif"])
         self.assertEqual(sorted(re.findall(r'id="b-(tpl-[\w-]+)"', loket)),
                          ["tpl-checklist", "tpl-pengembalian"])
         self.assertEqual(sorted(re.findall(r'id="b-(tpl-[\w-]+)"', hm)),

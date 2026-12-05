@@ -56,8 +56,10 @@ DOKUMEN_VARIAN = {
 # Bukan tata naskah, jadi tidak ikut perkalian DOKUMEN x VARIAN di _susun_jenis.
 VARIAN_LOKET = "loket"
 VARIAN_TUGAS = "tugas"
+VARIAN_KOLEKTIF = "kolektif"
 NAMA_VARIAN = dict(VARIAN, **{VARIAN_LOKET: "Cetakan loket",
-                              VARIAN_TUGAS: "Surat tugas"})
+                              VARIAN_TUGAS: "Surat tugas",
+                              VARIAN_KOLEKTIF: "SK kolektif"})
 
 # Cetakan loket punya sumbu varian sendiri — per formulir lampiran Permen
 # (184 untuk Hak Milik), bukan per tata naskah (Hak Milik / wakaf) seperti
@@ -78,6 +80,15 @@ SURAT_TUGAS = {
 }
 
 
+# Satu SK untuk banyak bidang Hak Milik dalam satu desa, dirakit dari berkas
+# yang dicentang di daftar berkas (dokumen/sk_kolektif.py). Penandanya bukan
+# penanda satu berkas, jadi konteks contohnya pun sendiri: sk_kolektif.contoh().
+SK_KOLEKTIF = {
+    "sk_kolektif": ("SK Kolektif", "Konsep SK Pemberian Hak Milik secara kolektif "
+                                   "dengan lampiran per bidang"),
+}
+
+
 def _susun_jenis():
     hasil = {}
     for varian, label_varian in VARIAN.items():
@@ -90,6 +101,8 @@ def _susun_jenis():
     for dok, (nama, uraian) in SURAT_TUGAS.items():
         # berlaku untuk semua jenis hak, jadi tidak menumpang di tab tata naskah
         hasil[dok] = (nama, f"{dok}.docx", uraian, dok, VARIAN_TUGAS)
+    for dok, (nama, uraian) in SK_KOLEKTIF.items():
+        hasil[dok] = (nama, f"{dok}.docx", uraian, dok, VARIAN_KOLEKTIF)
     for dok, (nama, uraian) in KELENGKAPAN.items():
         # varian "loket": bukan tata naskah Hak Milik maupun wakaf, melainkan
         # formulir loket yang berlaku untuk semua jenis hak. Halaman Template
