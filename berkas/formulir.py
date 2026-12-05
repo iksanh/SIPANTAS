@@ -233,7 +233,8 @@ def simpan(k, f, berkas_id=None, pengguna_id=None):
                    for x, _, _ in db.RINCIAN_BAKU.get(kategori, [])}
         if u or any(v for x, v in rincian.items() if x != "jenis"):
             c.execute("INSERT INTO dokumen_pendukung (berkas_id,urut,kategori,uraian,keaslian,"
-                      "jenis,nomor,tanggal,pejabat,wilayah_pejabat) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                      + ",".join(db.KOLOM_RINCIAN) + ") VALUES (?,?,?,?,?"
+                      + ",?" * len(db.KOLOM_RINCIAN) + ")",
                       (berkas_id, n, kategori, u or "", satu("baku_asli_" + kategori) or "",
                        *(rincian.get(x) for x in db.KOLOM_RINCIAN)))
             n += 1

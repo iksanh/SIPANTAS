@@ -1311,7 +1311,36 @@ def _penanda_akta_pf(d):
         "hpbh_akta_pf_notaris": (r.get("pejabat") or "").strip(),
         "hpbh_akta_pf_notaris_di": (r.get("wilayah_pejabat") or "").strip(),
         "hpbh_akta_pf_keaslian": ((r.get("keaslian") or "Asli") if r else ""),
+        **_luas_akta_pf(r, (d.get("tanah") or {}).get("luas_pbt")),
     }
+
+
+def _angka_luas(s):
+    """Isian luas yang diketik bebas -> angka m²: «4.168», «4168», «4.168,5 m²»."""
+    s = re.sub(r"\s|m²|m2", "", str(s or ""), flags=re.I)
+    s = s.replace(".", "").replace(",", ".") if "," in s else s.replace(".", "")
+    try:
+        return float(s) if s else None
+    except ValueError:
+        return None
+
+
+def _luas_akta_pf(r, luas_pbt):
+    """Luas tanah yang disebut Akta Pernyataan Penguasaan Fisik, dan selisihnya
+    dengan luas hasil ukur (PBT). Kosong bila luas aktanya belum diisi."""
+    luas = _angka_luas(r.get("luas"))
+    hasil = {"hpbh_akta_pf_luas": "", "hpbh_akta_pf_luas_angka": "",
+             "hpbh_akta_pf_selisih": "", "hpbh_akta_pf_selisih_angka": ""}
+    if not luas:
+        return hasil
+    hasil["hpbh_akta_pf_luas"] = util.luas_teks(luas)
+    hasil["hpbh_akta_pf_luas_angka"] = util.format_angka(luas)
+    if luas_pbt not in (None, ""):
+        selisih = abs(round(float(luas_pbt)) - round(luas))
+        if selisih:
+            hasil["hpbh_akta_pf_selisih"] = util.luas_teks(selisih)
+            hasil["hpbh_akta_pf_selisih_angka"] = util.format_angka(selisih)
+    return hasil
 
 
 def _kecil_awal(s):

@@ -257,7 +257,8 @@ CREATE TABLE IF NOT EXISTS dokumen_pendukung (
   uraian TEXT NOT NULL,
   keaslian TEXT DEFAULT 'Asli',
   -- rincian surat yang kalimat SK-nya berformat tetap (lihat RINCIAN_BAKU)
-  jenis TEXT, nomor TEXT, tanggal TEXT, pejabat TEXT, wilayah_pejabat TEXT
+  jenis TEXT, nomor TEXT, tanggal TEXT, pejabat TEXT, wilayah_pejabat TEXT,
+  luas TEXT                                   -- luas tanah yang disebut suratnya (m²)
 );
 CREATE TABLE IF NOT EXISTS pemeriksaan (
   berkas_id INTEGER PRIMARY KEY REFERENCES berkas(id) ON DELETE CASCADE,
@@ -597,9 +598,10 @@ RINCIAN_BAKU = {
         ("pejabat", "Dibuat dihadapan (nama Notaris)",
          "mis. Muhammad Reindra Parani, S.H., M.Kn"),
         ("wilayah_pejabat", "Notaris di", "mis. Kabupaten Bone Bolango"),
+        ("luas", "Luas tanah dalam akta (m²)", "mis. 4.168"),
     ],
 }
-KOLOM_RINCIAN = ("jenis", "nomor", "tanggal", "pejabat", "wilayah_pejabat")
+KOLOM_RINCIAN = ("jenis", "nomor", "tanggal", "pejabat", "wilayah_pejabat", "luas")
 
 # --------------------------------------- rincian badan hukum (SK Hak Pakai)
 # Menimbang huruf a SK pemberian Hak Pakai untuk badan hukum (Lampiran VI

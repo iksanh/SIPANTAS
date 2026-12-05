@@ -853,8 +853,9 @@ def _isian_rincian(kategori, label, x, ket):
                             atribut=f'id="f_{nama}" data-rincian="{kolom}"')
         else:
             tipe = "date" if kolom == "tanggal" else "text"
+            angka = ' inputmode="decimal"' if kolom == "luas" else ""
             masukan = (f'<input type="{tipe}" id="f_{nama}" name="{nama}" value="{e(nilai)}" '
-                       f'placeholder="{e(contoh)}" data-rincian="{kolom}">')
+                       f'placeholder="{e(contoh)}" data-rincian="{kolom}"{angka}>')
         salin = ""
         if kategori == "pengesahan_nazhir" and kolom in ("pejabat", "wilayah_pejabat"):
             salin = ' data-salin-dari="akta_ikrar"'
@@ -3663,8 +3664,11 @@ tab Pihak, Bidang tanah, dan Dokumen.</p>
 Dokumen baku): <code>{{{{hpbh_akta_pf}}}}</code> berisi kalimat utuhnya («Akta Pernyataan
 Penguasaan Fisik nomor … tanggal … yang dibuat dihadapan … selaku Notaris di …»); unsurnya
 <code>{{{{hpbh_akta_pf_nomor}}}}</code>, <code>{{{{hpbh_akta_pf_tanggal}}}}</code>,
-<code>{{{{hpbh_akta_pf_notaris}}}}</code>, <code>{{{{hpbh_akta_pf_notaris_di}}}}</code>, dan
-<code>{{{{hpbh_akta_pf_keaslian}}}}</code>. Awali paragrafnya dengan
+<code>{{{{hpbh_akta_pf_notaris}}}}</code>, <code>{{{{hpbh_akta_pf_notaris_di}}}}</code>,
+<code>{{{{hpbh_akta_pf_keaslian}}}}</code>, dan luasnya: <code>{{{{hpbh_akta_pf_luas}}}}</code>
+(«4.168 m² (empat ribu … meter persegi)»), <code>{{{{hpbh_akta_pf_luas_angka}}}}</code> («4.168»),
+serta selisihnya dengan luas PBT <code>{{{{hpbh_akta_pf_selisih}}}}</code> dan
+<code>{{{{hpbh_akta_pf_selisih_angka}}}}</code>. Awali paragrafnya dengan
 <code>{{{{?hpbh_akta_pf}}}}</code> supaya tidak tercetak bila aktanya belum diisi.</p>
 <p class="petunjuk" style="margin:0 0 .8rem">Selisih luas: <code>{{{{hpbh_selisih_teks}}}}</code>
 berisi «Bahwa terdapat selisih luas … antara Surat Tanah dan (Akta Pernyataan Penguasaan

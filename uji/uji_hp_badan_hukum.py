@@ -458,6 +458,28 @@ class HpBadanHukum(DasarWeb):
         self.assertIn('type="hidden" name="alasan_selisih_luas"', halaman)
         self.assertEqual(self._muat(bid)["tanah"]["alasan_selisih_luas"], self.ALASAN)
 
+    def test_luas_akta_penguasaan_fisik(self):
+        c, bid = self._berkas(baku_luas_akta_pf="4.168", **self.SELISIH)
+        halaman = c.get(f"/berkas/{bid}").get_data(as_text=True)
+        self.assertEqual(halaman.count('name="baku_luas_akta_pf"'), 1)
+        p = self._penanda(bid)
+        self.assertEqual(p["hpbh_akta_pf_luas"],
+                         "4.168 m² (empat ribu seratus enam puluh delapan meter persegi)")
+        self.assertEqual(p["hpbh_akta_pf_luas_angka"], "4.168")
+        # selisih luas akta dengan luas PBT 11.106 m²
+        self.assertEqual(p["hpbh_akta_pf_selisih"],
+                         "6.938 m² (enam ribu sembilan ratus tiga puluh delapan meter persegi)")
+        self.assertEqual(p["hpbh_akta_pf_selisih_angka"], "6.938")
+        # kalimat aktanya tidak berubah
+        self.assertNotIn("4.168", p["hpbh_akta_pf"])
+
+    def test_luas_akta_kosong(self):
+        _, bid = self._berkas(**self.SELISIH)
+        p = self._penanda(bid)
+        for kunci in ("hpbh_akta_pf_luas", "hpbh_akta_pf_luas_angka", "hpbh_akta_pf_selisih",
+                      "hpbh_akta_pf_selisih_angka"):
+            self.assertEqual(p[kunci], "", kunci)
+
     def test_slot_akta_penguasaan_fisik_hanya_di_hpbh(self):
         c, bid = self._berkas(jenis_hak_dimohon="HP")
         self.assertNotIn('name="baku_akta_pf"', c.get(f"/berkas/{bid}").get_data(as_text=True))
