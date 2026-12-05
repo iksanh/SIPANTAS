@@ -337,43 +337,6 @@ class HpBadanHukum(DasarWeb):
         self.assertNotIn("< 50 m", ris)
         self.assertNotIn(" ,", ris)
 
-    # ------------------------------------ Akta Pernyataan Penguasaan Fisik
-    AKTA_PF = {"baku_sppf": "", "baku_nomor_sppf": "12", "baku_tanggal_sppf": "2026-09-03",
-               "baku_pejabat_sppf": "Notaris PF, S.H., M.Kn.",
-               "baku_wilayah_pejabat_sppf": "Kota Gorontalo"}
-    FRASA_PF = ("Akta Pernyataan Penguasaan Fisik nomor 12 tanggal 03 September 2026 yang "
-                "dibuat dihadapan Notaris PF, S.H., M.Kn. selaku Notaris di Kota Gorontalo")
-
-    def test_akta_penguasaan_fisik_diisi_per_unsur(self):
-        c, bid = self._berkas(**self.AKTA_PF)
-        halaman = c.get(f"/berkas/{bid}").get_data(as_text=True)
-        self.assertIn("Akta Pernyataan Penguasaan Fisik", halaman)
-        for kolom in ("nomor", "tanggal", "pejabat", "wilayah_pejabat"):
-            self.assertEqual(halaman.count(f'name="baku_{kolom}_sppf"'), 1, kolom)
-        self.assertIn('data-rincian-baku="sppf"', halaman)
-        self.assertIn(self.FRASA_PF, halaman)              # pratinjau kalimatnya
-        ris = self._teks(bid, "risalah")
-        self._bersih(ris, "risalah")
-        self.assertIn("selaku pemohon berdasarkan " + self.FRASA_PF + ";", ris)
-        self.assertIn("Asli " + self.FRASA_PF, ris)
-        # kalimat penguasaan fisik telaah dan pendapat panitia ikut merujuknya
-        self.assertIn("tidak dalam sengketa, dimana hal ini sesuai dengan " + self.FRASA_PF,
-                      ris)
-
-    def test_akta_penguasaan_fisik_uraian_diketik_menang(self):
-        ketik = "Akta Pernyataan Penguasaan Fisik Nomor 5 yang diketik sendiri"
-        _, bid = self._berkas(**dict(self.AKTA_PF, baku_sppf=ketik))
-        ris = self._teks(bid, "risalah")
-        self.assertIn("berdasarkan " + ketik, ris)
-        self.assertNotIn(self.FRASA_PF, ris)
-
-    def test_akta_penguasaan_fisik_hanya_di_hpbh(self):
-        c, bid = self._berkas(jenis_hak_dimohon="HP")
-        halaman = c.get(f"/berkas/{bid}").get_data(as_text=True)
-        self.assertNotIn('name="baku_nomor_sppf"', halaman)
-        self.assertNotIn("Akta Pernyataan Penguasaan Fisik", halaman)
-        self.assertIn('name="baku_sppf"', halaman)
-
     def test_risalah_dengan_asal_tanah(self):
         asal = "tanah bekas Hak Guna Usaha Nomor 1/Uji yang telah berakhir haknya"
         _, bid = self._berkas(asal_tanah_uraian=asal)

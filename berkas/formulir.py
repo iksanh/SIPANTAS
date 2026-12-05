@@ -230,7 +230,7 @@ def simpan(k, f, berkas_id=None, pengguna_id=None):
         # Akta Ikrar Wakaf dan Pengesahan Nazhir diisi per unsur; uraiannya boleh kosong
         # (disusun konteks.py), jenis akta saja belum berarti suratnya ada
         rincian = {x: _n(satu(f"baku_{x}_{kategori}"))
-                   for x, _, _ in db.rincian_baku(kategori, satu("jenis_hak_dimohon"))}
+                   for x, _, _ in db.RINCIAN_BAKU.get(kategori, [])}
         if u or any(v for x, v in rincian.items() if x != "jenis"):
             c.execute("INSERT INTO dokumen_pendukung (berkas_id,urut,kategori,uraian,keaslian,"
                       "jenis,nomor,tanggal,pejabat,wilayah_pejabat) VALUES (?,?,?,?,?,?,?,?,?,?)",

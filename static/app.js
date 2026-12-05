@@ -724,14 +724,6 @@
         return gabung([akta, tgl && "tanggal " + tgl, nomor && "Nomor " + nomor,
                        "yang dibuat oleh " + oleh(b, akta)]);
       }
-      if (kategori === "sppf") {             // Akta PF Hak Pakai Badan Hukum (frasa_akta_pf)
-        var notaris = nilai(b, "pejabat"), kota = nilai(b, "wilayah_pejabat");
-        var di = kota ? " di " + kota : "";
-        return gabung(["Akta Pernyataan Penguasaan Fisik", nomor && "nomor " + nomor,
-                       tgl && "tanggal " + tgl,
-                       notaris ? "yang dibuat dihadapan " + notaris + " selaku Notaris" + di
-                         : kota ? "yang dibuat dihadapan Notaris" + di : ""]);
-      }
       return gabung(["oleh " + oleh(b, "Akta Ikrar Wakaf"), tgl && "tanggal " + tgl,
                      nomor && "Nomor " + nomor]);
     }
@@ -742,8 +734,8 @@
       if (f) sasaran.textContent = f;           // tanpa rincian: biarkan teks dari server
       var ur = b.querySelector("textarea");
       if (ur && f) {
-        ur.placeholder = kategori === "pengesahan_nazhir"
-          ? "Surat Pengesahan Nazhir yang disahkan " + f : f;
+        ur.placeholder = kategori === "akta_ikrar" ? f
+          : "Surat Pengesahan Nazhir yang disahkan " + f;
       }
     }
 
