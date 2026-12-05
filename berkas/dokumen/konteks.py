@@ -708,6 +708,24 @@ def frasa_pengesahan_nazhir(r):
                    f"Nomor {nomor}" if nomor else "")
 
 
+def frasa_akta_pf(r):
+    """Akta Pernyataan Penguasaan Fisik (Hak Pakai Badan Hukum), dicetak Risalah
+    sesudah «… selaku pemohon berdasarkan»: Akta Pernyataan Penguasaan Fisik
+    nomor .... tanggal .... yang dibuat dihadapan .... selaku Notaris di ....
+    Tanpa rincian: uraian bebasnya."""
+    if not _ada_rincian(r):
+        return _teks_dokumen(r)
+    tgl = util.tanggal_panjang(r.get("tanggal"))
+    nomor = (r.get("nomor") or "").strip()
+    notaris = (r.get("pejabat") or "").strip()
+    kota = (r.get("wilayah_pejabat") or "").strip()
+    di = f" di {kota}" if kota else ""
+    dihadapan = (f"yang dibuat dihadapan {notaris} selaku Notaris{di}" if notaris
+                 else f"yang dibuat dihadapan Notaris{di}" if kota else "")
+    return _gabung("Akta Pernyataan Penguasaan Fisik", f"nomor {nomor}" if nomor else "",
+                   f"tanggal {tgl}" if tgl else "", dihadapan)
+
+
 def tebak_rincian(r):
     """Rincian yang bisa dibaca dari uraian bebas berkas lama (nomor, tanggal, jenis
     akta) — hanya untuk mengisi awal formulir; tersimpan setelah petugas menekan Simpan."""
@@ -736,6 +754,8 @@ def uraian_rincian(r):
         return frasa_akta_ikrar(r)
     if r.get("kategori") == "pengesahan_nazhir":
         return "Surat Pengesahan Nazhir yang disahkan " + frasa_pengesahan_nazhir(r)
+    if r.get("kategori") == "sppf":
+        return frasa_akta_pf(r)
     return ""
 
 

@@ -585,6 +585,34 @@ RINCIAN_BAKU = {
 }
 KOLOM_RINCIAN = ("jenis", "nomor", "tanggal", "pejabat", "wilayah_pejabat")
 
+# Rincian yang hanya berlaku untuk satu jenis hak. Pada Hak Pakai Badan Hukum
+# penguasaan fisiknya dibuktikan dengan akta Notaris, jadi slot SPPF diisi per
+# unsur dan kalimatnya disusun konteks.frasa_akta_pf:
+#   Akta Pernyataan Penguasaan Fisik nomor … tanggal … yang dibuat dihadapan …
+#   selaku Notaris di …
+# Kategorinya tetap "sppf", jadi penanda {{sppf}} template tidak berubah.
+RINCIAN_BAKU_HAK = {
+    "HPBH": {
+        "sppf": [
+            ("nomor", "Nomor akta", "mis. 12"),
+            ("tanggal", "Tanggal akta", ""),
+            ("pejabat", "Dibuat dihadapan (nama Notaris)", "mis. Budi Santoso, S.H., M.Kn."),
+            ("wilayah_pejabat", "Notaris di", "mis. Kota Gorontalo"),
+        ],
+    },
+}
+# Label slot yang berganti mengikuti jenis hak: (label formulir, petunjuk)
+LABEL_BAKU_HAK = {
+    "HPBH": {"sppf": ("Akta Pernyataan Penguasaan Fisik",
+                      "akta Notaris; kalimatnya disusun dari nomor, tanggal, dan Notarisnya")},
+}
+
+
+def rincian_baku(kategori, kode_hak=None):
+    """Unsur isian slot `kategori` pada jenis hak `kode_hak`; [] = satu uraian bebas."""
+    return (RINCIAN_BAKU.get(kategori)
+            or RINCIAN_BAKU_HAK.get((kode_hak or "").upper(), {}).get(kategori, []))
+
 # --------------------------------------- rincian badan hukum (SK Hak Pakai)
 # Menimbang huruf a SK pemberian Hak Pakai untuk badan hukum (Lampiran VI
 # Permen ATR/BPN 18/2021, format A.1.b) menyebut bidang usaha, akta pendirian
@@ -618,7 +646,10 @@ def dokumen_baku(kode_hak=None):
     Sebelas surat yang berlaku untuk semua berkas, ditambah surat khusus jenis
     haknya — supaya berkas Hak Milik tidak ikut menampilkan isian Akta Ikrar Wakaf.
     """
-    return DOKUMEN_BAKU + DOKUMEN_BAKU_HAK.get((kode_hak or "").upper(), [])
+    kode = (kode_hak or "").upper()
+    label = LABEL_BAKU_HAK.get(kode, {})
+    return ([(k, *label[k][:1], x, label[k][1]) if k in label else (k, l, x, p)
+             for k, l, x, p in DOKUMEN_BAKU] + DOKUMEN_BAKU_HAK.get(kode, []))
 
 
 # Satu kategori satu baris, walau dipakai beberapa jenis hak (tata_ruang)

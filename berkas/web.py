@@ -799,8 +799,9 @@ def _isian_baku(d, otomatis):
     for kategori, label, kolom, petunjuk in db.dokumen_baku(d.get("jenis_hak_dimohon")):
         x = punya.get(kategori, {})
         ket = petunjuk + (" · " if petunjuk else "") + f"kolom Excel «{kolom}»"
-        if kategori in db.RINCIAN_BAKU:
-            blok.append(_isian_rincian(kategori, label, x, ket))
+        unsur = db.rincian_baku(kategori, d.get("jenis_hak_dimohon"))
+        if unsur:
+            blok.append(_isian_rincian(kategori, label, x, ket, unsur))
             continue
         blok.append(
             f'<div class="baku"><div class="baku-kepala">'
@@ -818,20 +819,30 @@ def _isian_baku(d, otomatis):
     return "".join(blok)
 
 
-# Kalimat Menimbang SK yang dipratinjau di bawah isian rincian; bagian «___»
+# Kalimat dokumen yang dipratinjau di bawah isian rincian; bagian «___»
 # diganti app.js dengan frasa yang disusun dari isian (sama dengan konteks.py).
+#   kategori -> (awal, akhir, tempat tercetaknya)
 KALIMAT_SK = {
-    "akta_ikrar": ("b. … yang diwakafkan kepada Nazhir sesuai ", ";"),
-    "pengesahan_nazhir": ("c. bahwa Nazhir tanah wakaf tersebut telah disahkan ", ";"),
+    "akta_ikrar": ("b. … yang diwakafkan kepada Nazhir sesuai ", ";", "Menimbang SK"),
+    "pengesahan_nazhir": ("c. bahwa Nazhir tanah wakaf tersebut telah disahkan ", ";",
+                          "Menimbang SK"),
+    "sppf": ("… dikuasai secara fisik secara terus menerus oleh pemohon berdasarkan ", ";",
+             "Risalah"),
+}
+FRASA_RINCIAN = {
+    "akta_ikrar": konteks.frasa_akta_ikrar,
+    "pengesahan_nazhir": konteks.frasa_pengesahan_nazhir,
+    "sppf": konteks.frasa_akta_pf,
 }
 
 
-def _isian_rincian(kategori, label, x, ket):
-    """Akta Ikrar Wakaf / Pengesahan Nazhir: diisi per unsur mengikuti format
-    Menimbang SK Permen ATR/BPN 2/2017, dengan pratinjau kalimatnya."""
+def _isian_rincian(kategori, label, x, ket, rincian):
+    """Slot yang diisi per unsur (`rincian` = db.rincian_baku), dengan pratinjau
+    kalimatnya: Akta Ikrar Wakaf / Pengesahan Nazhir (format Menimbang SK Permen
+    ATR/BPN 2/2017) dan Akta Pernyataan Penguasaan Fisik (Hak Pakai Badan Hukum)."""
     unsur = []
     tebak = konteks.tebak_rincian(x)
-    for kolom, judul, contoh in db.RINCIAN_BAKU[kategori]:
+    for kolom, judul, contoh in rincian:
         nama = f"baku_{kolom}_{kategori}"
         nilai = x.get(kolom) or tebak.get(kolom) or ""
         if kolom == "jenis":
@@ -845,9 +856,8 @@ def _isian_rincian(kategori, label, x, ket):
         if kategori == "pengesahan_nazhir" and kolom in ("pejabat", "wilayah_pejabat"):
             salin = ' data-salin-dari="akta_ikrar"'
         unsur.append(f'<div{salin}><label for="f_{nama}">{e(judul)}</label>{masukan}</div>')
-    awal, akhir = KALIMAT_SK[kategori]
-    frasa = (konteks.frasa_akta_ikrar(x) if kategori == "akta_ikrar"
-             else konteks.frasa_pengesahan_nazhir(x)) if x else ""
+    awal, akhir, tempat = KALIMAT_SK[kategori]
+    frasa = FRASA_RINCIAN[kategori](x) if x else ""
     tombol = ""
     if kategori == "pengesahan_nazhir":
         tombol = ('<button type="button" class="btn kecil" data-salin-ppaiw>'
@@ -859,7 +869,7 @@ def _isian_rincian(kategori, label, x, ket):
         f'<div class="baku-kepala"><label>{e(label)}</label>'
         f'{pilih("baku_asli_" + kategori, KEASLIAN, x.get("keaslian"))}</div>'
         f'<div class="rincian-isi">{"".join(unsur)}</div>{tombol}{catatan}'
-        f'<div class="pratinjau-sk"><span class="petunjuk">Tercetak di Menimbang SK:</span>'
+        f'<div class="pratinjau-sk"><span class="petunjuk">Tercetak di {tempat}:</span>'
         f'<p>{e(awal)}<b data-frasa>{e(frasa) or "…"}</b>{e(akhir)}</p></div>'
         f'<label for="f_baku_{kategori}" class="sub-label">Uraian di DATA PENDUKUNG '
         f'<span class="petunjuk">(boleh dikosongkan — disusun dari isian di atas)</span></label>'
