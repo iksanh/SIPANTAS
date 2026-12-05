@@ -2628,6 +2628,206 @@
     });
   }
 
+  /* ------------- ubah huruf, seperti tombol Aa di Word (Ctrl+Shift+U) ------------- */
+  /* Berlaku di semua halaman, untuk isian teks yang sedang (atau terakhir)
+     disentuh: teks yang diblok saja, atau seluruh isinya bila tak ada yang
+     diblok. Menu kecil muncul di bawah isian; pilih dengan klik, panah+Enter,
+     atau angka 1-5. Ditulis lewat execCommand supaya Ctrl+Z tetap bisa. */
+  var JENIS_HURUF = [
+    { k: "kalimat", label: "Kalimat biasa." },
+    { k: "kecil", label: "huruf kecil" },
+    { k: "besar", label: "HURUF BESAR" },
+    { k: "kata", label: "Kapital Tiap Kata" },
+    { k: "balik", label: "bALIK hURUF" }
+  ];
+
+  function ubahHuruf(teks, jenis) {
+    var s = String(teks == null ? "" : teks);
+    var kecil = function (x) { return x.toLocaleLowerCase("id"); };
+    var besar = function (x) { return x.toLocaleUpperCase("id"); };
+    switch (jenis) {
+      case "kecil": return kecil(s);
+      case "besar": return besar(s);
+      case "kata":
+        /* Huruf pertama sesudah awal teks atau tanda baca (kecuali apostrof):
+           "jl. a. yani" -> "Jl. A. Yani", "ma'rufah" -> "Ma'rufah", "2a" tetap. */
+        return kecil(s).replace(/(^|[^\p{L}\p{N}'’])(\p{L})/gu, function (m, a, h) {
+          return a + besar(h);
+        });
+      case "kalimat":
+        return kecil(s).replace(/(^[^\p{L}\p{N}]*|[.!?]\s+|\n[^\p{L}\p{N}]*)(\p{L})/gu,
+          function (m, a, h) { return a + besar(h); });
+      case "balik":
+        return s.replace(/\p{L}/gu, function (h) {
+          var b = besar(h);
+          return h === b ? kecil(h) : b;
+        });
+    }
+    return s;
+  }
+  window.SipantasHuruf = { ubah: ubahHuruf };
+
+  function pasangUbahHuruf() {
+    var menu = null, sasaran = null, pemicu = null, pilihan = 0, terakhir = null;
+
+    function bisaDiubah(x) {
+      if (!x || !x.tagName || x.readOnly || x.matches(":disabled")) return false;
+      if (x.closest("template, .huruf-menu")) return false;
+      return x.tagName === "TEXTAREA" || (x.tagName === "INPUT" &&
+        JENIS_TEKS.indexOf((x.getAttribute("type") || "").toLowerCase()) >= 0);
+    }
+    /* Ingat isian teks terakhir, supaya tombol "Ubah huruf" (yang merebut
+       fokus) tetap tahu isian mana dan blok mana yang dimaksud. */
+    document.addEventListener("focusin", function (ev) {
+      if (bisaDiubah(ev.target)) terakhir = ev.target;
+    });
+
+    /* Rentang yang diubah: blok bila ada, selain itu seluruh isian. */
+    function rentang(x) {
+      var a = x.selectionStart, b = x.selectionEnd;
+      return typeof a === "number" && b > a ? { a: a, b: b, blok: true }
+                                            : { a: 0, b: x.value.length, blok: false };
+    }
+    function potong(s, n) { s = s.replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n) + "…" : s; }
+
+    function rakit() {
+      menu = document.createElement("div");
+      menu.className = "huruf-menu";
+      menu.hidden = true;
+      menu.innerHTML = '<div class="huruf-kepala"></div><div role="menu" aria-label="Ubah huruf">' +
+        JENIS_HURUF.map(function (j, i) {
+          return '<button type="button" role="menuitem" tabindex="-1" data-huruf="' + j.k + '">' +
+            '<span>' + j.label + '</span><kbd aria-hidden="true">' + (i + 1) + "</kbd></button>";
+        }).join("") + '</div><div class="huruf-pratinjau" aria-live="polite"></div>';
+      document.body.appendChild(menu);
+      var butir = menu.querySelectorAll("[data-huruf]");
+      butir.forEach(function (b, i) {
+        b.addEventListener("click", function () { terapkan(JENIS_HURUF[i].k); });
+        b.addEventListener("mousemove", function () { if (pilihan !== i) sorot(i); });
+      });
+      /* Pilihan menu menjaga fokus isian tetap di menu, bukan di halaman. */
+      menu.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
+      menu.addEventListener("keydown", function (ev) {
+        var n = JENIS_HURUF.length;
+        if (ev.key === "Escape") { ev.preventDefault(); tutup(true); }
+        else if (ev.key === "ArrowDown") { ev.preventDefault(); sorot((pilihan + 1) % n); }
+        else if (ev.key === "ArrowUp") { ev.preventDefault(); sorot((pilihan + n - 1) % n); }
+        else if (ev.key === "Home") { ev.preventDefault(); sorot(0); }
+        else if (ev.key === "End") { ev.preventDefault(); sorot(n - 1); }
+        else if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); terapkan(JENIS_HURUF[pilihan].k); }
+        else if (/^[1-5]$/.test(ev.key)) { ev.preventDefault(); terapkan(JENIS_HURUF[+ev.key - 1].k); }
+        else if (ev.key === "Tab") { ev.preventDefault(); tutup(true); }
+      });
+      document.addEventListener("mousedown", function (ev) {
+        if (!menu.hidden && !menu.contains(ev.target) && (!pemicu || !pemicu.contains(ev.target))) tutup(false);
+      });
+      window.addEventListener("resize", function () { tutup(false); });
+      window.addEventListener("scroll", function () { if (!menu.hidden) letakkan(); }, true);
+    }
+
+    function sorot(i) {
+      pilihan = i;
+      var butir = menu.querySelectorAll("[data-huruf]");
+      butir.forEach(function (b, j) { b.classList.toggle("aktif", j === i); });
+      butir[i].focus();
+      var pr = menu.querySelector(".huruf-pratinjau");
+      if (!sasaran) { pr.textContent = ""; return; }
+      var r = rentang(sasaran), asli = sasaran.value.slice(r.a, r.b);
+      pr.textContent = asli.trim() ? potong(ubahHuruf(asli, JENIS_HURUF[i].k), 60) : "";
+    }
+
+    function letakkan() {
+      var acuan = (sasaran && sasaran.getClientRects().length ? sasaran : pemicu);
+      if (!acuan) return;
+      var k = acuan.getBoundingClientRect(), lebar = menu.offsetWidth, tinggi = menu.offsetHeight;
+      var kiri = Math.min(Math.max(8, k.left), window.innerWidth - lebar - 8);
+      var atas = k.bottom + 6;
+      if (atas + tinggi > window.innerHeight - 8) atas = Math.max(8, k.top - tinggi - 6);
+      menu.style.left = kiri + "px";
+      menu.style.top = atas + "px";
+    }
+
+    function buka(x, dari) {
+      if (!menu) rakit();
+      sasaran = x && document.contains(x) && bisaDiubah(x) ? x : null;
+      pemicu = dari || null;
+      var kepala = menu.querySelector(".huruf-kepala");
+      menu.querySelectorAll("[data-huruf]").forEach(function (b) { b.disabled = !sasaran; });
+      if (!sasaran) {
+        kepala.innerHTML = "<b>Ubah huruf</b><span>Klik dulu isian yang hurufnya ingin diubah.</span>";
+      } else {
+        var r = rentang(sasaran);
+        kepala.innerHTML = "<b>Ubah huruf</b><span>" + (r.blok ? "teks yang diblok" : "seluruh isian") +
+          (r.a === r.b ? " (kosong)" : "") + "</span>";
+      }
+      menu.hidden = false;
+      if (pemicu) pemicu.setAttribute("aria-expanded", "true");
+      letakkan();
+      if (sasaran) {
+        sorot(pilihan);
+      } else {
+        menu.querySelector(".huruf-pratinjau").textContent = "";
+        menu.tabIndex = -1;
+        menu.focus();
+      }
+    }
+
+    function tutup(kembali) {
+      if (!menu || menu.hidden) return;
+      menu.hidden = true;
+      if (pemicu) pemicu.setAttribute("aria-expanded", "false");
+      if (kembali) {
+        var ke = sasaran || pemicu;
+        if (ke && document.contains(ke)) ke.focus({ preventScroll: true });
+      }
+      sasaran = null;
+      pemicu = null;
+    }
+
+    function terapkan(jenis) {
+      var x = sasaran;
+      if (!x) return;
+      var r = rentang(x), asli = x.value.slice(r.a, r.b), baru = ubahHuruf(asli, jenis);
+      tutup(false);
+      x.focus({ preventScroll: true });
+      if (baru !== asli) {
+        x.setSelectionRange(r.a, r.b);
+        var ok = false;
+        try { ok = document.execCommand("insertText", false, baru); } catch (e) {}
+        if (!ok || x.value.slice(r.a, r.a + baru.length) !== baru) {
+          x.setRangeText(baru, r.a, r.b);
+          x.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        x.dispatchEvent(new Event("change", { bubbles: true }));
+        x.classList.add("tersinkron");
+      }
+      /* Bloknya tetap, supaya bisa langsung diubah lagi seperti di Word. */
+      if (r.blok) x.setSelectionRange(r.a, r.a + baru.length);
+      else x.setSelectionRange(baru.length, baru.length);
+    }
+
+    document.querySelectorAll("[data-huruf-buka]").forEach(function (tombol) {
+      tombol.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        if (menu && !menu.hidden) { tutup(false); return; }
+        /* Hanya isian di panel tab yang sedang tampil. */
+        var p = tombol.closest(".panel");
+        var x = terakhir && (!p || p.contains(terakhir)) ? terakhir : null;
+        buka(x, tombol);
+      });
+    });
+
+    document.addEventListener("keydown", function (ev) {
+      if (!ev.ctrlKey || !ev.shiftKey || ev.metaKey || ev.altKey) return;
+      if ((ev.key || "").toLowerCase() !== "u") return;
+      var x = document.activeElement;
+      if (!bisaDiubah(x)) return;
+      ev.preventDefault();
+      if (menu && !menu.hidden) { tutup(true); return; }
+      buka(x, null);
+    });
+  }
+
   function pasangJagaUbah() {
     var form = document.querySelector("form[data-jaga-ubah]");
     if (!form) return;
@@ -2665,6 +2865,7 @@
     pasangSinkron();
     pasangSalin();
     pasangGanti();
+    pasangUbahHuruf();
     pasangOcr();
     pasangUnggah();
     pasangJagaUbah();

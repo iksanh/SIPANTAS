@@ -424,6 +424,21 @@ class Berkas(Dasar):
         self.assertEqual(isi.count('<kbd class="pintas" aria-hidden="true">Ctrl H</kbd>'),
                          len(tab))
 
+    def test_tiap_tab_berisian_punya_tombol_ubah_huruf(self):
+        c = self.klien(masuk=True)
+        j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
+                                         "jenis_hak_dimohon": "HM",
+                                         "penerima_nama": "Ubah Huruf"})
+        bid = j.headers["Location"].split("/berkas/")[1].split("?")[0]
+        isi = c.get(f"/berkas/{bid}").get_data(as_text=True)
+        # Bersanding dengan Cari & ganti: tab yang sama, Cetak tidak ikut.
+        self.assertEqual(isi.count("data-huruf-buka"), isi.count("data-ganti-buka="))
+        self.assertEqual(isi.count('title="Ubah huruf (Ctrl+Shift+U)"'),
+                         isi.count("data-ganti-buka="))
+        self.assertEqual(isi.count('<kbd class="pintas" aria-hidden="true">Ctrl Shift U</kbd>'),
+                         isi.count("data-ganti-buka="))
+        self.assertIn('aria-haspopup="menu"', isi)
+
     def test_berkas_baru_tanpa_tombol_cari_ganti(self):
         isi = self.klien(masuk=True).get("/berkas/baru").get_data(as_text=True)
         self.assertNotIn("data-ganti-buka", isi)

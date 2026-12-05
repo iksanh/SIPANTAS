@@ -287,10 +287,16 @@ def _bilah_ganti(panel, boleh_ubah):
     """Tombol "Cari & ganti" di atas panel tab berkas yang sudah ada. Jendelanya
     dirakit app.js (pasangGanti), dibuka juga dengan Ctrl+H, dan hanya mengubah
     isian teks di panel itu; tersimpan lewat Simpan biasa. Tab Cetak tidak
-    berisian teks."""
+    berisian teks. Di sampingnya tombol "Ubah huruf" (app.js pasangUbahHuruf,
+    Ctrl+Shift+U) untuk isian yang terakhir disentuh."""
     if not boleh_ubah or panel == "p-terbit":
         return ""
-    return ('<div class="ganti-bilah"><button type="button" class="btn kecil"'
+    return ('<div class="ganti-bilah">'
+            '<button type="button" class="btn kecil" data-huruf-buka aria-haspopup="menu"'
+            ' aria-expanded="false" title="Ubah huruf (Ctrl+Shift+U)">'
+            '<span aria-hidden="true" class="huruf-ikon">Aa</span> Ubah huruf'
+            '<kbd class="pintas" aria-hidden="true">Ctrl Shift U</kbd></button>'
+            '<button type="button" class="btn kecil"'
             f' data-ganti-buka="{e(panel)}" aria-haspopup="dialog"'
             ' title="Cari &amp; ganti (Ctrl+H)">Cari &amp; ganti'
             '<kbd class="pintas" aria-hidden="true">Ctrl H</kbd></button></div>')
