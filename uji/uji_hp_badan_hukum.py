@@ -351,6 +351,24 @@ class HpBadanHukum(DasarWeb):
         ris = self._teks(bid, "risalah")
         self.assertIn("Asli " + self.AKTA_PF, ris)
 
+    def test_akta_penguasaan_fisik_disusun_dari_isian(self):
+        frasa = ("Akta Pernyataan Penguasaan Fisik nomor 05 tanggal 01 September 2026 yang "
+                 "dibuat dihadapan Muhammad Reindra Parani, S.H., M.Kn selaku Notaris di "
+                 "Kabupaten Bone Bolango")
+        c, bid = self._berkas(baku_asli_akta_pf="Asli", baku_nomor_akta_pf="05",
+                              baku_tanggal_akta_pf="2026-09-01",
+                              baku_pejabat_akta_pf="Muhammad Reindra Parani, S.H., M.Kn",
+                              baku_wilayah_pejabat_akta_pf="Kabupaten Bone Bolango")
+        halaman = c.get(f"/berkas/{bid}").get_data(as_text=True)
+        for kolom in ("nomor", "tanggal", "pejabat", "wilayah_pejabat"):
+            self.assertEqual(halaman.count(f'name="baku_{kolom}_akta_pf"'), 1, kolom)
+        self.assertIn(frasa, halaman)                       # pratinjau
+        self.assertIn(frasa, [r["uraian"] for r in self._muat(bid)["dokumen"]])
+        self.assertIn("Asli " + frasa, self._teks(bid, "risalah"))
+        # uraian yang diketik sendiri tetap dipakai
+        c2, bid2 = self._berkas(baku_akta_pf=self.AKTA_PF, baku_nomor_akta_pf="05")
+        self.assertIn(self.AKTA_PF, self._teks(bid2, "risalah"))
+
     def test_slot_akta_penguasaan_fisik_hanya_di_hpbh(self):
         c, bid = self._berkas(jenis_hak_dimohon="HP")
         self.assertNotIn('name="baku_akta_pf"', c.get(f"/berkas/{bid}").get_data(as_text=True))

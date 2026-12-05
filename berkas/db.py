@@ -587,6 +587,16 @@ RINCIAN_BAKU = {
         ("pejabat", "Disahkan oleh (nama PPAIW)", "biasanya sama dengan pembuat AIW"),
         ("wilayah_pejabat", "PPAIW wilayah", "mis. Kecamatan Botupingge"),
     ],
+    # Hak Pakai Badan Hukum (konteks.frasa_akta_pf):
+    #   Akta Pernyataan Penguasaan Fisik nomor … tanggal … yang dibuat dihadapan …
+    #   selaku Notaris di …
+    "akta_pf": [
+        ("nomor", "Nomor akta", "mis. 05"),
+        ("tanggal", "Tanggal akta", ""),
+        ("pejabat", "Dibuat dihadapan (nama Notaris)",
+         "mis. Muhammad Reindra Parani, S.H., M.Kn"),
+        ("wilayah_pejabat", "Notaris di", "mis. Kabupaten Bone Bolango"),
+    ],
 }
 KOLOM_RINCIAN = ("jenis", "nomor", "tanggal", "pejabat", "wilayah_pejabat")
 
