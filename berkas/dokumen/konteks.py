@@ -1256,9 +1256,18 @@ def penanda_hpbh(c, d):
         "hpbh_pertimbangan": _daftar_pertimbangan(t.get("pertimbangan_lapang")),
         **_penanda_akta_pf(d),
         "hpbh_selisih_teks": _selisih_hpbh(d),
-        "hpbh_alasan_selisih": (t.get("alasan_selisih_luas") or "").strip(),
+        "hpbh_alasan_selisih": _alasan_selisih(t),
     })
     return hasil
+
+
+def _alasan_selisih(t):
+    """Isian Alasan selisih luas tanpa kata sambung pembukanya dan tanda baca
+    penutupnya: kalimatnya sudah menulis «dikarenakan», dan «;» ada di template."""
+    alasan = re.sub(r"\s+", " ", t.get("alasan_selisih_luas") or "").strip()
+    alasan = re.sub(r"^(?:dikarenakan|karena|disebabkan(?:\s+oleh)?)\s+", "", alasan,
+                    flags=re.I)
+    return alasan.rstrip(" ;.,")
 
 
 def _selisih_hpbh(d):
@@ -1283,7 +1292,7 @@ def _selisih_hpbh(d):
     nib = (t.get("nib") or "").strip()
     if nib:
         kal += f", NIB. {nib}"
-    alasan = (t.get("alasan_selisih_luas") or "").strip().rstrip(";.")
+    alasan = _alasan_selisih(t)
     if alasan:
         kal += f" dikarenakan {alasan}"
     return kal

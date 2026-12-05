@@ -431,6 +431,14 @@ class HpBadanHukum(DasarWeb):
         self.assertEqual(halaman.count('name="alasan_selisih_luas"'), 1)
         self.assertNotIn('type="hidden" name="alasan_selisih_luas"', halaman)
 
+    def test_alasan_yang_diawali_dikarenakan_tidak_dobel(self):
+        for awal in ("dikarenakan ", "Dikarenakan ", "karena ", "disebabkan "):
+            _, bid = self._berkas(alasan_selisih_luas=awal + self.ALASAN + ";", **self.SELISIH)
+            p = self._penanda(bid)
+            self.assertTrue(p["hpbh_selisih_teks"].endswith(" dikarenakan " + self.ALASAN),
+                            p["hpbh_selisih_teks"][-120:])
+            self.assertEqual(p["hpbh_selisih_teks"].count("dikarenakan"), 1)
+
     def test_penanda_selisih_luas_tanpa_akta_dan_alasan(self):
         isian = {k: v for k, v in self.SELISIH.items() if "akta_pf" not in k}
         _, bid = self._berkas(**isian)
