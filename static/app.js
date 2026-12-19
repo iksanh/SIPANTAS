@@ -3108,6 +3108,146 @@
     segarkan();
   }
 
+  /* ------------- cocokkan dengan dokumen fisik (tab Dokumen) ------------- */
+  /* Satu kotak cari (web.py _bilah_cek_dokumen) menyaring slot .baku di kartu
+     Dokumen baku dan .baris di kartu Dokumen tambahan & alas hak sekaligus:
+     yang cocok disorot, sisanya disembunyikan, jadi petugas yang memegang
+     dokumen fisik tak perlu menggulir. Pencocokan per kata dan mengabaikan
+     tanda baca, jadi "593/12/2020" menemukan "593 / 12 / 2020". Kotaknya tidak
+     bernama: tidak ikut Simpan, tidak ikut Cari & ganti, dan ketikannya tidak
+     dianggap perubahan berkas (pasangJagaUbah). */
+  function pasangCekDokumen() {
+    var bilah = document.querySelector("[data-cek-dok]");
+    if (!bilah) return;
+    var panel = bilah.closest(".panel") || document;
+    var cari = bilah.querySelector("[data-cek-dok-cari]");
+    var hasil = bilah.querySelector("[data-cek-dok-hasil]");
+    var tambah = bilah.querySelector("[data-cek-dok-tambah]");
+    var awal = hasil.innerHTML;
+    var kartuBaku = panel.querySelector('[data-salin-kartu="baku"]');
+    var kartuDok = panel.querySelector('[data-salin-kartu="dokumen"]');
+    var cocok = [], kini = -1;
+
+    function normal(s) {
+      return (s || "").toLowerCase().replace(/[^0-9a-zÀ-ɏ]+/g, " ").trim();
+    }
+    function nilai(el) {
+      return [].map.call(el.querySelectorAll("textarea,input:not([type=hidden]),select"),
+        function (x) {
+          return x.tagName === "SELECT" ? (x.selectedOptions[0] || {}).textContent || ""
+                                        : x.value;
+        }).join(" ");
+    }
+    function satuan() {
+      var u = [];
+      if (kartuBaku) kartuBaku.querySelectorAll(".baku").forEach(function (el) {
+        var l = el.querySelector("label");
+        var isi = [].some.call(el.querySelectorAll("textarea,input:not([type=hidden])"),
+          function (x) { return x.value.trim() !== ""; });
+        // Nama slot ikut dicari: "sppf" menemukan slotnya walau masih kosong.
+        u.push({ el: el, baku: true, isi: isi,
+                 teks: normal((l ? l.textContent : "") + " " + nilai(el)) });
+      });
+      var w = kartuDok && kartuDok.querySelector("[data-dinamis]");
+      if (w) [].forEach.call(w.children, function (el) {
+        if (!el.classList.contains("baris")) return;
+        var t = el.querySelector("textarea");
+        u.push({ el: el, baku: false, isi: !!(t && t.value.trim()), teks: normal(nilai(el)) });
+      });
+      return u;
+    }
+    function nihil(kartu, ada, q) {
+      if (!kartu) return;
+      var p = kartu.querySelector(".cek-dok-nihil");
+      if (!p) {
+        p = document.createElement("p");
+        p.className = "petunjuk cek-dok-nihil";
+        kartu.querySelector(".badan").prepend(p);
+      }
+      p.hidden = ada || !q;
+      p.textContent = "Tidak ada yang cocok dengan “" + q + "” di kartu ini.";
+    }
+    function tandaiKini(i) {
+      cocok.forEach(function (u) { u.el.classList.remove("cek-kini"); });
+      kini = i;
+      if (i < 0 || !cocok[i]) return;
+      var el = cocok[i].el;
+      el.classList.add("cek-kini");
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+    function saring() {
+      var q = cari.value.trim(), kata = normal(q).split(" ").filter(Boolean);
+      var u = satuan(), nBaku = 0, nDok = 0, kosong = 0;
+      cocok = [];
+      u.forEach(function (x) {
+        var c = kata.length > 0 && kata.every(function (k) { return x.teks.indexOf(k) >= 0; });
+        x.el.classList.toggle("cek-sembunyi", kata.length > 0 && !c);
+        x.el.classList.toggle("cek-cocok", c);
+        x.el.classList.remove("cek-kini");
+        if (!c) return;
+        cocok.push(x);
+        if (!x.isi) kosong++;
+        else if (x.baku) nBaku++;
+        else nDok++;
+      });
+      kini = -1;
+      nihil(kartuBaku, cocok.some(function (x) { return x.baku; }), q);
+      nihil(kartuDok, cocok.some(function (x) { return !x.baku; }), q);
+      bilah.classList.toggle("ada", nBaku + nDok > 0);
+      bilah.classList.toggle("tidak-ada", kata.length > 0 && nBaku + nDok === 0);
+      tambah.hidden = !kata.length || nBaku + nDok > 0 || !kartuDok;
+      if (!kata.length) { hasil.innerHTML = awal; return; }
+      var bagian = [];
+      if (nBaku) bagian.push(nBaku + " di Dokumen baku");
+      if (nDok) bagian.push(nDok + " di Dokumen tambahan & alas hak");
+      if (kosong) bagian.push(kosong + " slot cocok tapi masih kosong");
+      hasil.textContent = nBaku + nDok > 0
+        ? "✓ Sudah tercatat: " + bagian.join(" · ") + ". Enter untuk melompat."
+        : "✗ Belum tercatat" + (kosong ? " (" + bagian.join("") + ")" : "") +
+          ". Periksa ejaan/nomornya, atau tambahkan sebagai dokumen tambahan.";
+    }
+
+    /* Ketikan di kotak ini bukan perubahan berkas. */
+    ["input", "change"].forEach(function (jenis) {
+      cari.addEventListener(jenis, function (ev) {
+        ev.stopPropagation();
+        if (jenis === "input") saring();
+      });
+    });
+    cari.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") {
+        ev.preventDefault();  // jangan mengirim formulir berkas
+        if (cocok.length) tandaiKini((kini + (ev.shiftKey ? cocok.length - 1 : 1)) % cocok.length);
+      } else if (ev.key === "Escape" && cari.value) {
+        ev.preventDefault();
+        cari.value = "";
+        saring();
+      }
+    });
+    tambah.addEventListener("click", function () {
+      var tombol = document.querySelector('[data-tambah="dokumen"]');
+      if (!tombol) return;
+      tombol.click();
+      var w = kartuDok.querySelector("[data-dinamis]");
+      var t = w && w.lastElementChild && w.lastElementChild.querySelector("textarea");
+      if (!t) return;
+      t.value = cari.value.trim();
+      t.dispatchEvent(new Event("input", { bubbles: true }));
+      saring();
+      t.focus();
+      t.closest(".baris").scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+
+    /* Menempel tepat di bawah bilah judul + tab yang juga lengket. */
+    function aturAtas() {
+      var atas = document.querySelector(".lengket-atas");
+      if (atas) bilah.style.top = (atas.getBoundingClientRect().height +
+        (parseFloat(getComputedStyle(atas).top) || 0)) + "px";
+    }
+    aturAtas();
+    window.addEventListener("resize", aturAtas);
+  }
+
   function pasangJagaUbah() {
     var form = document.querySelector("form[data-jaga-ubah]");
     if (!form) return;
@@ -3149,6 +3289,7 @@
     pasangOcr();
     pasangUnggah();
     pasangKolektif();
+    pasangCekDokumen();
     pasangJagaUbah();
   });
 })();

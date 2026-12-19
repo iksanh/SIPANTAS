@@ -417,6 +417,22 @@ class Berkas(Dasar):
         self.assertIn('data-salin-kartu="baku" data-salin-pilih="slot"', isi)
         self.assertEqual(isi.count("data-salin-pilih"), 2)
 
+    def test_tab_dokumen_punya_kotak_cocokkan_dokumen_fisik(self):
+        """Satu kotak cari di tab Dokumen menyaring kartu Dokumen baku dan
+        Dokumen tambahan & alas hak sekaligus (app.js pasangCekDokumen), dan
+        letaknya di atas keduanya supaya petugas tak perlu menggulir."""
+        c = self.klien(masuk=True)
+        j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
+                                         "jenis_hak_dimohon": "HM",
+                                         "penerima_nama": "Contoh Cek"})
+        bid = j.headers["Location"].split("/berkas/")[1].split("?")[0]
+        isi = c.get(f"/berkas/{bid}").get_data(as_text=True)
+        self.assertEqual(isi.count("data-cek-dok-cari"), 1)
+        panel = isi[isi.index('id="p-dokumen"'):isi.index('id="p-foto"')]
+        cari = panel.index("data-cek-dok-cari")
+        self.assertLess(cari, panel.index('data-salin-kartu="baku"'))
+        self.assertLess(cari, panel.index('data-salin-kartu="dokumen"'))
+
     def test_berkas_baru_tanpa_tombol_salin(self):
         isi = self.klien(masuk=True).get("/berkas/baru").get_data(as_text=True)
         self.assertNotIn("data-salin-buka", isi)
@@ -731,6 +747,8 @@ class Rbac(Dasar):
         self.assertNotIn("data-simpan-pintas", isi, "Ctrl+S tak boleh aktif di baca-saja")
         self.assertNotIn('type="submit" form="form-berkas">Simpan', isi)
         self.assertNotIn("data-ganti-buka", isi, "cari & ganti tak boleh ada di baca-saja")
+        # isian di <fieldset disabled> mati, jadi kotaknya tidak dipasang
+        self.assertNotIn("data-cek-dok-cari", isi)
 
     # ----- salin isian kartu dari berkas lama
     def test_daftar_sumber_salin_hanya_berkas_yang_boleh_dilihat(self):

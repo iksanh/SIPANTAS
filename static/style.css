@@ -515,6 +515,27 @@ tr.tak-ada td{text-align:center;color:var(--tinta3);padding:2rem 1rem}
   border-radius:50%;animation:putar .8s linear infinite}
 @keyframes putar{to{transform:rotate(360deg)}}
 
+/* ------------------------- cocokkan dengan dokumen fisik (tab Dokumen) */
+/* top diatur app.js (pasangCekDokumen) supaya tepat di bawah .lengket-atas */
+.cek-dok{position:sticky;top:var(--atas-h);z-index:20;margin:0 0 1rem;padding:.7rem .9rem;
+  background:var(--papan);border:1px solid var(--garis);border-radius:var(--r-l);
+  box-shadow:var(--bayang2);transition:border-color .15s}
+.cek-dok label{margin:0 0 .35rem}
+.cek-dok-baris{display:flex;gap:.6rem;align-items:center}
+.cek-dok-baris input{flex:1 1 auto}
+.cek-dok-baris .btn{flex:0 0 auto}
+.cek-dok .petunjuk{margin:.4rem 0 0}
+.cek-dok.ada{border-color:var(--baik-garis)}
+.cek-dok.ada .petunjuk{color:var(--baik)}
+.cek-dok.tidak-ada{border-color:var(--ingat-garis)}
+.cek-dok.tidak-ada .petunjuk{color:var(--ingat)}
+.cek-sembunyi{display:none!important}
+.baku.cek-cocok,.baris.cek-cocok{background:var(--baik-lembut);border-radius:var(--r);
+  box-shadow:0 0 0 1px var(--baik-garis);padding-left:.6rem;padding-right:.6rem}
+.baku.cek-cocok,.baku.cek-cocok:first-child{padding-top:.6rem;border-top-color:transparent}
+.cek-kini{box-shadow:0 0 0 2px var(--aksen)!important}
+.cek-dok-nihil{margin:0 0 .5rem;font-style:italic}
+
 /* --------------------------------------------------- isian dokumen baku */
 .baku{padding:.7rem 0;border-top:1px solid var(--garis)}
 .baku:first-child{padding-top:0;border-top:0}

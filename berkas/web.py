@@ -1136,6 +1136,27 @@ def _kepala_kendali(d):
             + unsur("NIB", t.get("nib")) + unsur("Desa/Kel.", letak) + "</p>")
 
 
+def _bilah_cek_dokumen(boleh_ubah):
+    """Kotak "Cocokkan dengan dokumen fisik" di atas kartu Dokumen baku dan
+    Dokumen tambahan & alas hak. Petugas mengetik nomor/nama surat yang sedang
+    dipegangnya; app.js (pasangCekDokumen) menyaring slot dan baris kedua kartu
+    sekaligus sehingga tak perlu menggulir. Lengket di atas saat digulir. Tidak
+    dipasang di tampilan baca-saja: isian di <fieldset disabled> ikut mati."""
+    if not boleh_ubah:
+        return ""
+    return ('<div class="cek-dok" data-cek-dok role="search">'
+            '<label for="f_cek_dok">Cocokkan dengan dokumen fisik</label>'
+            '<div class="cek-dok-baris">'
+            '<input type="search" id="f_cek_dok" autocomplete="off" data-cek-dok-cari'
+            ' aria-describedby="f_cek_dok_hasil"'
+            ' placeholder="Ketik nomor, nama surat, atau tanggal di dokumen yang dipegang…">'
+            '<button type="button" class="btn kecil" data-cek-dok-tambah hidden>'
+            '+ Tambah sebagai dokumen tambahan</button></div>'
+            '<p class="petunjuk" id="f_cek_dok_hasil" data-cek-dok-hasil aria-live="polite">'
+            'Menyaring Dokumen baku dan Dokumen tambahan &amp; alas hak sekaligus. '
+            'Enter: lompat ke yang cocok berikutnya · Esc: kosongkan.</p></div>')
+
+
 def _kepala_salin(kunci, judul, salin, pilih=""):
     """Pembuka kartu formulir berkas: <div class="kartu"><h2>judul</h2>.
 
@@ -1394,7 +1415,7 @@ sendiri. Baris terakhir otomatis berakhir dengan titik.</div>
     slot_tampil = {x[0] for x in db.dokumen_baku(d.get("jenis_hak_dimohon"))}
     sisa = [x for x in d["dokumen"] if (x["kategori"] or "") not in slot_tampil]
     unggah_dok = "" if baru or not boleh_ubah else _panel_unggah(d, baru=False)
-    p_dok = unggah_dok + f"""{ks('baku', 'Dokumen baku', pilih='slot')}<div class="badan">
+    p_dok = unggah_dok + _bilah_cek_dokumen(boleh_ubah) + f"""{ks('baku', 'Dokumen baku', pilih='slot')}<div class="badan">
 <p class="petunjuk">Satu kesatuan dengan formulir permohonan: slotnya tetap, tinggal diisi.
 Yang dikosongkan tidak ikut tercetak.</p>
 {_isian_baku(d, otomatis)}
