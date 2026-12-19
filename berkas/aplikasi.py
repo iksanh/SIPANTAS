@@ -17,7 +17,7 @@ from urllib.parse import quote, urlparse
 from flask import Flask, Response, abort, g, redirect, request
 
 from . import db, izin, jalur, sesi, web
-from .rute import (auth, berkas, hp, pengaturan, pradaftar, referensi, sinkron,
+from .rute import (auth, berkas, foto_hp, hp, pengaturan, pradaftar, referensi, sinkron,
                    template, unduhan, unggah)
 
 # Endpoint yang boleh dibuka tanpa masuk.
@@ -188,4 +188,5 @@ def buat_aplikasi():
     app.register_blueprint(sinkron.bp)
     app.register_blueprint(unggah.bp)
     app.register_blueprint(hp.bp)
+    app.register_blueprint(foto_hp.bp)
     return app

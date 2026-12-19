@@ -1,0 +1,289 @@
+# -*- coding: utf-8 -*-
+"""Uji foto dari aplikasi HP: kiriman /api/hp/foto dan halaman /foto-hp.
+
+Yang dijaga: foto tidak pernah tersimpan dua kali, tidak masuk ke lampiran BAP
+tanpa ditekan Pakai, dan tidak menyeberang ke berkas petugas lain.
+"""
+import io
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+from flask.testing import FlaskClient
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from berkas import db, foto_hp, izin, token_hp                       # noqa: E402
+from berkas.dokumen import foto                                      # noqa: E402
+from uji import uji_web                                              # noqa: E402
+
+KUNCI = "0b8f6c1e-1111-4222-8333-444455556666"
+
+
+def jpeg(ukuran=(40, 30)):
+    b = io.BytesIO()
+    Image.new("RGB", ukuran, "green").save(b, "JPEG")
+    return b.getvalue()
+
+
+class DasarFoto(uji_web.Dasar):
+    def setUp(self):
+        token_hp.lupakan_kegagalan()
+        self.dir_foto = tempfile.mkdtemp(prefix="uji-foto-hp-")
+        self.addCleanup(shutil.rmtree, self.dir_foto, True)
+        for modul, nama, nilai in ((foto, "DIR_FOTO", self.dir_foto),
+                                   (foto_hp, "DIR", os.path.join(self.dir_foto, "hp"))):
+            p = mock.patch.object(modul, nama, nilai)
+            p.start()
+            self.addCleanup(p.stop)
+        for t in ("foto_hp", "foto_lapang", "berkas", "token_hp", "sesi"):
+            self.sql(f"DELETE FROM {t}")
+        self.sql("DELETE FROM pengguna WHERE username IN ('budi','siti')")
+        self.budi = self._pengguna("Budi", "budi")
+        self.siti = self._pengguna("Siti", "siti")
+        self.hp = FlaskClient(self.app, self.app.response_class)
+        self.token = self.hp.post("/api/hp/masuk", json={
+            "username": "budi", "sandi": "rahasia1"}).json["token"]
+
+    def sql(self, kueri, *isi):
+        k = db.sambung()
+        try:
+            r = k.execute(kueri, isi)
+            hasil = [dict(x) for x in r.fetchall()] if kueri.startswith("SELECT") else None
+            k.commit()
+            return hasil
+        finally:
+            k.close()
+
+    def _sisip(self, kueri, *isi):
+        k = db.sambung()
+        try:
+            n = db.sisip_id(k, kueri, isi)
+            k.commit()
+            return n
+        finally:
+            k.close()
+
+    def _pengguna(self, nama, un):
+        return self._sisip("INSERT INTO pengguna (nama,username,sandi_hash,peran) VALUES (?,?,?,?)",
+                           nama, un, db.hash_sandi("rahasia1"), izin.PETUGAS)
+
+    def berkas(self, nomor, pemilik):
+        return self._sisip("INSERT INTO berkas (nomor_berkas,jenis_hak_dimohon,dibuat_oleh) "
+                           "VALUES (?,'HM',?)", nomor, pemilik)
+
+    def kirim(self, token=None, gambar=None, **ubah):
+        isi = {"kunci": KUNCI, "nomor_berkas": "123/2026", "catatan": "Patok utara",
+               "diambil": "1797684000000", "lat": "0.556174", "lon": "123.133001",
+               "akurasi": "8.5", "foto": (io.BytesIO(jpeg() if gambar is None else gambar), "a.jpg")}
+        isi.update(ubah)
+        return self.hp.post("/api/hp/foto",
+                            data={n: v for n, v in isi.items() if v is not None},
+                            headers={"Authorization": f"Bearer {token or self.token}"})
+
+    def web(self, username="budi", sandi="rahasia1"):
+        c = self.app.test_client()
+        c.get("/masuk")
+        self.assertEqual(c.post("/masuk", data={"username": username, "sandi": sandi}).status_code, 303)
+        c.segarkan()
+        return c
+
+    def baris(self):
+        return self.sql("SELECT * FROM foto_hp ORDER BY id")
+
+    def berkas_di_disk(self):
+        return sorted(os.listdir(foto_hp.DIR)) if os.path.isdir(foto_hp.DIR) else []
+
+
+class Kirim(DasarFoto):
+    def test_tersimpan_lengkap(self):
+        isi = jpeg()
+        j = self.kirim(gambar=isi)
+        self.assertEqual(j.status_code, 200)
+        (b,) = self.baris()
+        self.assertEqual(j.json, {"id": b["id"], "terhubung": False})
+        self.assertEqual((b["kunci"], b["pengguna_id"], b["berkas_id"], b["nomor_berkas"],
+                          b["catatan"], b["diambil"]),
+                         (KUNCI, self.budi, None, "123/2026", "Patok utara", "2026-12-19 20:40:00"))
+        self.assertEqual((b["lat"], b["lon"], b["akurasi"]), (0.556174, 123.133001, 8.5))
+        with open(foto_hp.jalur(b["nama_file"]), "rb") as fh:
+            self.assertEqual(fh.read(), isi)
+
+    def test_tanpa_lokasi_dan_catatan(self):
+        self.assertEqual(self.kirim(lat=None, lon=None, akurasi=None, catatan=None).status_code, 200)
+        (b,) = self.baris()
+        self.assertEqual((b["lat"], b["lon"], b["akurasi"], b["catatan"]), (None,) * 4)
+
+    def test_kiriman_ulang_tidak_dobel(self):
+        a, b = self.kirim(), self.kirim()
+        self.assertEqual((b.status_code, b.json), (200, a.json))
+        self.assertEqual(len(self.baris()), 1)
+        self.assertEqual(len(self.berkas_di_disk()), 1)
+
+    def test_tanpa_token_ditolak(self):
+        j = self.kirim(token="ngawur")
+        self.assertEqual((j.status_code, j.json), (401, {"galat": "token_tidak_berlaku"}))
+        self.assertEqual(self.baris(), [])
+
+    def test_isian_salah_ditolak(self):
+        for ubah in ({"kunci": None}, {"kunci": "../../x"}, {"nomor_berkas": "  "}, {"diambil": "kemarin"},
+                     {"diambil": "9" * 30}, {"lat": "91"}, {"lon": "nan"}, {"lat": None},
+                     {"akurasi": "-1"}, {"foto": None}, {"nomor_berkas": "x" * 500}):
+            with self.subTest(ubah=ubah):
+                j = self.kirim(**ubah)
+                self.assertEqual((j.status_code, j.json), (400, {"galat": "permintaan_salah"}))
+        self.assertEqual((self.baris(), self.berkas_di_disk()), ([], []))
+
+    def test_bukan_jpeg_ditolak(self):
+        for isi in (b"", b"<html>", jpeg()[:60]):
+            j = self.kirim(gambar=isi)
+            self.assertEqual((j.status_code, j.json), (400, {"galat": "foto_rusak"}))
+        self.assertEqual(self.berkas_di_disk(), [])
+
+    def test_terlalu_besar_ditolak_413(self):
+        with mock.patch.object(foto_hp, "MAKS_KIRIMAN", 2000):
+            j = self.kirim(gambar=jpeg() + b"\0" * 5000)
+        self.assertEqual((j.status_code, j.json), (413, {"galat": "terlalu_besar"}))
+
+
+class Hubungan(DasarFoto):
+    def test_cocok_dengan_satu_berkas_miliknya(self):
+        bid = self.berkas("123/2026", self.budi)
+        self.assertTrue(self.kirim(nomor_berkas=" 123 / 2026 ").json["terhubung"])
+        self.assertEqual(self.baris()[0]["berkas_id"], bid)
+        # Belum menjadi lampiran BAP
+        self.assertEqual(self.sql("SELECT * FROM foto_lapang"), [])
+
+    def test_berkas_petugas_lain_arsip_dan_nomor_kembar_tidak_terhubung(self):
+        self.berkas("1/2026", self.siti)
+        self.berkas("2/2026", None)
+        self.berkas("3/2026", self.budi)
+        self.berkas("3/2026", self.budi)
+        for i in (1, 2, 3):
+            j = self.kirim(kunci=KUNCI[:-1] + str(i), nomor_berkas=f"{i}/2026")
+            self.assertEqual((j.status_code, j.json["terhubung"]), (200, False), i)
+
+    def test_berkas_dihapus_fotonya_kembali_belum_terhubung(self):
+        bid = self.berkas("123/2026", self.budi)
+        self.kirim()
+        self.web("admin", "admin123").post(f"/berkas/{bid}/hapus")
+        (b,) = self.baris()
+        self.assertIsNone(b["berkas_id"])
+        self.assertEqual(len(self.berkas_di_disk()), 1)
+
+
+class Halaman(DasarFoto):
+    def test_daftar_hanya_milik_sendiri_kecuali_admin(self):
+        self.kirim(nomor_berkas="SALAH-KETIK")
+        self.assertIn("SALAH-KETIK", self.web().get("/foto-hp").get_data(as_text=True))
+        self.assertIn("SALAH-KETIK", self.web("admin", "admin123").get("/foto-hp").get_data(as_text=True))
+        self.assertNotIn("SALAH-KETIK", self.web("siti").get("/foto-hp").get_data(as_text=True))
+
+    def test_isian_dari_hp_tidak_menjadi_html(self):
+        self.kirim(nomor_berkas="<script>x</script>", catatan="<img src=x>")
+        isi = self.web().get("/foto-hp").get_data(as_text=True)
+        self.assertNotIn("<script>x", isi)
+        self.assertNotIn("<img src=x>", isi)
+
+    def test_gambar_mengikuti_hak_lihat(self):
+        fid = self.kirim().json["id"]
+        j = self.web().get(f"/foto-hp/{fid}/gambar")
+        self.assertEqual((j.status_code, j.mimetype), (200, "image/jpeg"))
+        self.assertEqual(self.web("siti").get(f"/foto-hp/{fid}/gambar").status_code, 404)
+
+    def test_hubungkan_lewat_web(self):
+        fid = self.kirim(nomor_berkas="SALAH").json["id"]
+        bid = self.berkas("123/2026", self.budi)
+        c = self.web()
+        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": "999/2026"})
+        self.assertIsNone(self.baris()[0]["berkas_id"])
+        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": "123/2026"})
+        self.assertEqual(self.baris()[0]["berkas_id"], bid)
+
+    def test_nomor_kembar_dipilih_lewat_id(self):
+        fid = self.kirim(nomor_berkas="SALAH").json["id"]
+        self.berkas("3/2026", self.budi)
+        kedua = self.berkas("3/2026", self.budi)
+        c = self.web()
+        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": "3/2026"})
+        self.assertIsNone(self.baris()[0]["berkas_id"])
+        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": f"{kedua:04d} · 3/2026"})
+        self.assertEqual(self.baris()[0]["berkas_id"], kedua)
+
+    def test_tidak_bisa_menghubungkan_ke_berkas_orang_lain(self):
+        fid = self.kirim(nomor_berkas="SALAH").json["id"]
+        lain = self.berkas("5/2026", self.siti)
+        c = self.web()
+        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": f"{lain:04d} · 5/2026"})
+        self.assertIsNone(self.baris()[0]["berkas_id"])
+
+    def test_foto_orang_lain_tidak_bisa_disentuh(self):
+        fid = self.kirim(nomor_berkas="SALAH").json["id"]
+        self.berkas("123/2026", self.siti)
+        c = self.web("siti")
+        for aksi in ("hubungkan", "pakai", "lepas", "hapus"):
+            self.assertEqual(c.post(f"/foto-hp/{fid}/{aksi}", data={"berkas": "123/2026"}).status_code, 404)
+        self.assertEqual(len(self.baris()), 1)
+
+    def test_pakai_menjadi_lampiran_sekali_saja(self):
+        bid = self.berkas("123/2026", self.budi)
+        fid = self.kirim().json["id"]
+        c = self.web()
+        c.post(f"/foto-hp/{fid}/pakai")
+        c.post(f"/foto-hp/{fid}/pakai")
+        (f,) = self.sql("SELECT * FROM foto_lapang")
+        self.assertEqual((f["berkas_id"], f["keterangan"]), (bid, "Patok utara"))
+        self.assertTrue(os.path.isfile(foto.jalur(f["nama_file"])))
+        # Yang sudah dipakai tidak bisa dilepas atau dihapus diam-diam
+        c.post(f"/foto-hp/{fid}/lepas")
+        c.post(f"/foto-hp/{fid}/hapus")
+        self.assertEqual(self.baris()[0]["berkas_id"], bid)
+
+    def test_dibuang_dari_lampiran_bisa_dipakai_lagi(self):
+        bid = self.berkas("123/2026", self.budi)
+        fid = self.kirim().json["id"]
+        c = self.web()
+        c.post(f"/foto-hp/{fid}/pakai")
+        k = db.sambung()
+        foto.atur(k, bid, [], [])
+        k.commit()
+        k.close()
+        self.assertEqual(len(self.berkas_di_disk()), 1)          # foto asal dari HP tetap ada
+        c.post(f"/foto-hp/{fid}/pakai")
+        self.assertEqual(len(self.sql("SELECT * FROM foto_lapang")), 1)
+
+    def test_pakai_tanpa_berkas_ditolak(self):
+        fid = self.kirim().json["id"]
+        self.web().post(f"/foto-hp/{fid}/pakai")
+        self.assertEqual(self.sql("SELECT * FROM foto_lapang"), [])
+
+    def test_lepas_lalu_hapus(self):
+        self.berkas("123/2026", self.budi)
+        fid = self.kirim().json["id"]
+        c = self.web()
+        c.post(f"/foto-hp/{fid}/lepas")
+        self.assertIsNone(self.baris()[0]["berkas_id"])
+        c.post(f"/foto-hp/{fid}/hapus")
+        self.assertEqual((self.baris(), self.berkas_di_disk()), ([], []))
+
+    def test_tab_foto_di_berkas_menautkan_ke_foto_hp(self):
+        bid = self.berkas("123/2026", self.budi)
+        c = self.web()
+        self.assertNotIn(f"/foto-hp?berkas={bid}", c.get(f"/berkas/{bid}").get_data(as_text=True))
+        self.kirim()
+        self.assertIn(f"/foto-hp?berkas={bid}", c.get(f"/berkas/{bid}").get_data(as_text=True))
+        isi = c.get(f"/foto-hp?berkas={bid}").get_data(as_text=True)
+        self.assertIn("Patok utara", isi)
+        self.assertEqual(self.web("siti").get(f"/foto-hp?berkas={bid}").status_code, 403)
+
+    def test_menu_dan_masuk(self):
+        self.assertIn('href="/foto-hp"', self.web().get("/berkas").get_data(as_text=True))
+        self.assertEqual(self.app.test_client().get("/foto-hp").status_code, 303)
+
+
+if __name__ == "__main__":
+    unittest.main()

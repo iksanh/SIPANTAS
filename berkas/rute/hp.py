@@ -6,9 +6,13 @@ pernah mengirim kepala Authorization sendiri ke alamat ini. Karena itu pula
 aplikasi.py melewatkan penjagaan sesi web untuk blueprint ini, dan tiap rute
 di sini WAJIB memeriksa tokennya sendiri lewat _token_dari_kepala().
 """
-from flask import Blueprint, g, jsonify, request
+import math
+import re
 
-from .. import db, token_hp
+from flask import Blueprint, g, jsonify, request
+from werkzeug.exceptions import RequestEntityTooLarge
+
+from .. import db, foto_hp, token_hp
 
 bp = Blueprint("hp", __name__, url_prefix="/api/hp")
 
@@ -69,3 +73,53 @@ def akun():
 def keluar():
     token_hp.hapus(g.k, _token_dari_kepala())
     return jsonify(ok=True)
+
+
+# ------------------------------------------------------------------ foto
+POLA_KUNCI = re.compile(r"[A-Za-z0-9-]{8,64}")
+
+
+def _angka(nama, bawah, atas):
+    """Isian angka, None kalau kosong. ValueError kalau bukan angka wajar."""
+    teks = request.form.get(nama)
+    if teks is None or not teks.strip():
+        return None
+    n = float(teks)
+    if not (math.isfinite(n) and bawah <= n <= atas):
+        raise ValueError(nama)
+    return n
+
+
+def _isian_foto():
+    f = request.form
+    data = {"kunci": f.get("kunci") or "",
+            "nomor_berkas": (f.get("nomor_berkas") or "").strip(),
+            "catatan": (f.get("catatan") or "").strip() or None,
+            "diambil": foto_hp.waktu(f.get("diambil")),
+            "lat": _angka("lat", -90, 90), "lon": _angka("lon", -180, 180),
+            "akurasi": _angka("akurasi", 0, 1e7)}
+    if not (POLA_KUNCI.fullmatch(data["kunci"]) and 0 < len(data["nomor_berkas"]) <= 200
+            and len(data["catatan"] or "") <= 4000
+            and (data["lat"] is None) == (data["lon"] is None) and "foto" in request.files):
+        raise ValueError("isian")
+    return data
+
+
+@bp.post("/foto")
+def kirim_foto():
+    """Satu foto per permintaan. Aman diulang: lihat foto_hp.simpan()."""
+    p = token_hp.muat(g.k, _token_dari_kepala())
+    if not p:
+        return _galat("token_tidak_berlaku", 401)
+    request.max_content_length = foto_hp.MAKS_KIRIMAN
+    try:
+        data = _isian_foto()
+        isi = request.files["foto"].read()
+    except RequestEntityTooLarge:
+        return _galat("terlalu_besar", 413)
+    except ValueError:
+        return _galat("permintaan_salah", 400)
+    if not foto_hp.jpeg_utuh(isi):
+        return _galat("foto_rusak", 400)
+    r = foto_hp.simpan(g.k, p, data, isi)
+    return jsonify(id=r["id"], terhubung=r["berkas_id"] is not None)

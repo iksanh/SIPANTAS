@@ -7,7 +7,7 @@ import os
 import re
 import urllib.parse as up
 
-from . import db, izin, jalur, pemeliharaan, pradaftar, sinkron, util, wilayah
+from . import db, foto_hp, izin, jalur, pemeliharaan, pradaftar, sinkron, util, wilayah
 from . import susun_kelengkapan as SUSUN
 from .dokumen import foto as foto_lapang, konteks, sk_kolektif, templat
 
@@ -350,6 +350,8 @@ SPRITE = """<svg class="sprite" aria-hidden="true" focusable="false"><defs>
      kuncup dan tinggal ikon. -->
 <symbol id="i-berkas" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
   <path d="M3 10h18"/></symbol>
+<symbol id="i-foto" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>
+  <circle cx="12" cy="12.5" r="3.5"/></symbol>
 <symbol id="i-referensi" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="2.8"/>
   <path d="M4 5.5v13c0 1.55 3.58 2.8 8 2.8s8-1.25 8-2.8v-13"/><path d="M4 12c0 1.55 3.58 2.8 8 2.8s8-1.25 8-2.8"/></symbol>
 <symbol id="i-template" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="1.5"/>
@@ -377,6 +379,7 @@ def ikon(nama, kelas=""):
 # ------------------------------------------------------------------ layout
 MENU = [("/pradaftar", "Pradaftar", "pradaftar"),
         ("/berkas", "Berkas", "berkas"),
+        ("/foto-hp", "Foto dari HP", "foto"),
         ("/referensi", "Data referensi", "referensi"),
         ("/template", "Template", "template"),
         ("/pengaturan", "Pengaturan", "pengaturan")]
@@ -1023,6 +1026,17 @@ def _isi_foto(f):
             f'placeholder="mis. Batas sebelah utara, tampak dari jalan desa"></div></div>')
 
 
+def _kartu_foto_hp(berkas_id, n):
+    """Tautan saja, bukan tombol: menekan tombol di sini akan membuang isian
+    formulir berkas yang belum disimpan."""
+    if not n:
+        return ""
+    return (f'<div class="kartu"><h2>Foto dari HP</h2><div class="badan">'
+            f'<p class="petunjuk" style="margin-top:0"><b>{n} foto</b> dari aplikasi HP terhubung ke '
+            f'berkas ini. Simpan dulu perubahan Anda, lalu pilih foto yang dipakai di BAP.</p>'
+            f'<a class="btn" href="/foto-hp?berkas={berkas_id}">Lihat foto dari HP</a></div></div>')
+
+
 def _panel_foto(d):
     ada = [f for f in d["foto"] if f.get("ada")]
     n, minimal = len(ada), foto_lapang.MINIMAL
@@ -1444,7 +1458,7 @@ Yang dikosongkan tidak ikut tercetak.</p>
 </div></div></div>"""
 
     # ---- panel: foto lapangan
-    p_foto = _panel_foto(d)
+    p_foto = _panel_foto(d) + ("" if baru else _kartu_foto_hp(d["id"], foto_hp.jumlah(k, d["id"])))
 
     # ---- panel: terbitkan
     p_terbit = _panel_terbit(d, masalah, terbit, baru, boleh_ubah)

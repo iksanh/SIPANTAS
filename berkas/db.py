@@ -280,6 +280,23 @@ CREATE TABLE IF NOT EXISTS foto_lapang (
   urut INTEGER NOT NULL DEFAULT 0,
   nama_file TEXT NOT NULL, keterangan TEXT
 );
+-- ---------- foto dari aplikasi HP (berkas/foto_hp.py) ----------
+-- Kotak masuk: baru jadi lampiran BAP setelah disalin ke foto_lapang.
+CREATE TABLE IF NOT EXISTS foto_hp (
+  id INTEGER PRIMARY KEY,
+  kunci TEXT NOT NULL UNIQUE,          -- nama unik dari HP, pencegah kiriman dobel
+  pengguna_id INTEGER NOT NULL REFERENCES pengguna(id),
+  berkas_id INTEGER REFERENCES berkas(id) ON DELETE SET NULL,
+  nomor_berkas TEXT NOT NULL,          -- persis seperti yang diketik di HP
+  catatan TEXT,
+  diambil TEXT NOT NULL,               -- WITA
+  lat DOUBLE PRECISION, lon DOUBLE PRECISION, akurasi DOUBLE PRECISION,
+  nama_file TEXT NOT NULL,
+  diterima TEXT NOT NULL,
+  dipakai_foto_id INTEGER REFERENCES foto_lapang(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS ix_foto_hp_berkas ON foto_hp(berkas_id);
+CREATE INDEX IF NOT EXISTS ix_foto_hp_dipakai ON foto_hp(dipakai_foto_id);
 -- ---------- unggah dokumen (berkas/unggah.py) ----------
 -- Satu baris per file. berkas_id NULL = titipan dari Berkas baru yang belum
 -- disimpan; ditautkan saat Simpan, dibuang setelah 7 hari bila tidak.
