@@ -256,6 +256,31 @@ class Halaman(DasarFoto):
         self.assertIn("SALAH-KETIK", self.web("admin", "admin123").get("/foto-hp").get_data(as_text=True))
         self.assertNotIn("SALAH-KETIK", self.web("siti").get("/foto-hp").get_data(as_text=True))
 
+    def test_foto_yang_cocok_tetap_terlihat_di_menu(self):
+        bid = self.berkas("123/2026", self.budi)
+        self.kirim(catatan="SUDAH-COCOK")
+        self.kirim(kunci="kunci-kedua-0001", nomor_berkas="SALAH", catatan="BELUM-COCOK")
+        c = self.web()
+        isi = c.get("/foto-hp").get_data(as_text=True)
+        self.assertIn("SUDAH-COCOK", isi)
+        self.assertIn("BELUM-COCOK", isi)
+        self.assertIn(f'href="/berkas/{bid}#p-foto"', isi)
+        saring = c.get("/foto-hp?tampil=belum").get_data(as_text=True)
+        self.assertNotIn("SUDAH-COCOK", saring)
+        self.assertIn("BELUM-COCOK", saring)
+        self.assertNotIn("SUDAH-COCOK", self.web("siti").get("/foto-hp").get_data(as_text=True))
+
+    def test_halaman_berikutnya_tetap_tersaring(self):
+        for i in range(3):
+            self.kirim(kunci=f"kunci-halaman-{i}", nomor_berkas="SALAH")
+        with mock.patch.object(foto_hp, "PER_HALAMAN", 2):
+            c = self.web()
+            self.assertIn('href="/foto-hp?hal=2"', c.get("/foto-hp").get_data(as_text=True))
+            self.assertIn('href="/foto-hp?tampil=belum&amp;hal=2"',
+                          c.get("/foto-hp?tampil=belum").get_data(as_text=True))
+            # Halaman di luar batas, misalnya setelah foto terakhirnya dihapus
+            self.assertIn("SALAH", c.get("/foto-hp?hal=9").get_data(as_text=True))
+
     def test_isian_dari_hp_tidak_menjadi_html(self):
         self.kirim(nomor_berkas="<script>x</script>", catatan="<img src=x>")
         isi = self.web().get("/foto-hp").get_data(as_text=True)

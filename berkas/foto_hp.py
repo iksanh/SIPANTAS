@@ -178,15 +178,23 @@ def boleh_ubah_berkas(pengguna, f):
     return f["berkas_id"] is not None and izin.boleh_ubah(pengguna, f["berkas_pemilik"])
 
 
-def belum_terhubung(k, pengguna, hal=1):
-    """(foto di halaman ini, jumlah seluruhnya) — yang terbaru dipotret di atas."""
-    syarat, nilai = "WHERE f.berkas_id IS NULL", ()
+def daftar(k, pengguna, hal=1, hanya_belum=False):
+    """(foto, halaman, jumlah seluruhnya) — yang terbaru dipotret di atas.
+    Petugas melihat kirimannya sendiri, admin melihat semuanya."""
+    syarat, nilai = "WHERE 1=1", ()
+    if hanya_belum:
+        syarat += " AND f.berkas_id IS NULL"
     if not izin.admin(pengguna):
         syarat, nilai = syarat + " AND f.pengguna_id=?", (pengguna["id"],)
     total = k.execute("SELECT COUNT(*) FROM foto_hp f " + syarat, nilai).fetchone()[0]
+    hal = max(1, min(hal, halaman_akhir(total)))
     baris = k.execute(KOLOM + syarat + " ORDER BY f.diambil DESC, f.id DESC LIMIT ? OFFSET ?",
                       nilai + (PER_HALAMAN, (hal - 1) * PER_HALAMAN))
-    return [dict(r) for r in baris], total
+    return [dict(r) for r in baris], hal, total
+
+
+def halaman_akhir(total):
+    return max(1, -(-total // PER_HALAMAN))
 
 
 def milik_berkas(k, berkas_id):

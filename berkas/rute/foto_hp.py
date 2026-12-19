@@ -38,37 +38,49 @@ def daftar():
     bid = ke_int(request.args.get("berkas"))
     if bid:
         izin.pastikan_lihat(g.k, bid)
-        baris, total, hal = foto_hp.milik_berkas(g.k, bid), 0, 1
+        baris, saringan, halaman = foto_hp.milik_berkas(g.k, bid), "", ""
         judul = f"Foto dari HP — berkas {bid:04d}"
         kosong = "Belum ada foto dari HP di berkas ini"
         aksi = f'<a class="btn" href="/berkas/{bid}#p-foto">&larr; Berkas</a>'
         petunjuk = ("Tekan <b>Pakai</b> untuk menjadikan foto lampiran BAP. "
                     "<b>Lepaskan</b> kalau fotonya salah berkas.")
     else:
-        hal = max(1, ke_int(request.args.get("hal")) or 1)
-        baris, total = foto_hp.belum_terhubung(g.k, g.pengguna, hal)
+        hanya_belum = request.args.get("tampil") == "belum"
+        baris, hal, total = foto_hp.daftar(
+            g.k, g.pengguna, ke_int(request.args.get("hal")) or 1, hanya_belum)
+        saringan, halaman = _saringan(hanya_belum), _halaman(hal, total, hanya_belum)
         judul, aksi = "Foto dari HP", ""
-        kosong = "Tidak ada foto yang perlu dihubungkan"
-        petunjuk = ("Foto di bawah belum terhubung karena nomor yang diketik di HP tidak cocok "
-                    "dengan tepat satu berkas Anda. Yang sudah terhubung ada di tab "
-                    "<b>Foto lapangan</b> pada berkasnya.")
+        kosong = ("Tidak ada foto yang perlu dihubungkan" if hanya_belum
+                  else "Belum ada foto yang dikirim dari HP")
+        petunjuk = ("Foto yang nomornya cocok dengan tepat satu berkas Anda langsung terhubung. "
+                    "Yang <b>belum terhubung</b> perlu Anda hubungkan sendiri. Foto baru masuk BAP "
+                    "setelah Anda menekan <b>Pakai</b>.")
     pilihan = "".join(
         f'<option value="{r["id"]:04d} · {e(r["nomor_berkas"] or "tanpa nomor")}"></option>'
-        for r in foto_hp.berkas_yang_boleh_diubah(g.k, g.pengguna)) if baris and not bid else ""
+        for r in foto_hp.berkas_yang_boleh_diubah(g.k, g.pengguna)) if not bid and any(f["berkas_id"] is None for f in baris) else ""
     kartu = "".join(_kartu(f) for f in baris) or f'<div class="kosong"><b>{kosong}</b></div>'
     isi = (f'<div class="judul"><div><h1>{judul}</h1></div>{aksi}</div>'
            f'<div class="kartu"><div class="badan"><p class="petunjuk" style="margin-top:0">{petunjuk}</p>'
-           f'{kartu}{_halaman(hal, total)}</div></div>'
+           f'{saringan}{kartu}{halaman}</div></div>'
            f'<datalist id="pilihan-berkas">{pilihan}</datalist>')
     return web.layout(judul, isi, g.pengguna, "/foto-hp", kabar.pesan())
 
 
-def _halaman(hal, total):
-    akhir = max(1, -(-total // foto_hp.PER_HALAMAN))
+def _saringan(hanya_belum):
+    def pilihan(alamat, label, aktif):
+        tanda = ' utama" aria-current="page' if aktif else ""
+        return f'<a class="btn kecil{tanda}" href="{alamat}">{label}</a> '
+    return ('<p style="margin:.8rem 0 1rem">' + pilihan("/foto-hp", "Semua", not hanya_belum)
+            + pilihan("/foto-hp?tampil=belum", "Belum terhubung", hanya_belum) + '</p>')
+
+
+def _halaman(hal, total, hanya_belum):
+    akhir = foto_hp.halaman_akhir(total)
     if akhir == 1:
         return ""
-    sebelum = f'<a class="btn kecil" href="/foto-hp?hal={hal - 1}">&larr; Sebelumnya</a>' if hal > 1 else ""
-    sesudah = f'<a class="btn kecil" href="/foto-hp?hal={hal + 1}">Berikutnya &rarr;</a>' if hal < akhir else ""
+    alamat = "/foto-hp?" + ("tampil=belum&amp;" if hanya_belum else "") + "hal="
+    sebelum = f'<a class="btn kecil" href="{alamat}{hal - 1}">&larr; Sebelumnya</a>' if hal > 1 else ""
+    sesudah = f'<a class="btn kecil" href="{alamat}{hal + 1}">Berikutnya &rarr;</a>' if hal < akhir else ""
     return f'<p>{sebelum} Halaman {hal} dari {akhir} {sesudah}</p>'
 
 
@@ -76,6 +88,16 @@ def _tombol(f, aksi, label, kelas="", tanya=""):
     tanya = f' onsubmit="return confirm(\'{tanya}\')"' if tanya else ""
     return (f'<form method="post" action="/foto-hp/{f["id"]}/{aksi}" style="display:inline"{tanya}>'
             f'<button class="btn kecil {kelas}" type="submit">{label}</button></form> ')
+
+
+def _status(f):
+    """Terhubung ke berkas mana, dengan tautan kalau berkasnya boleh dibuka."""
+    if f["berkas_id"] is None:
+        return '<span class="cap kuning">belum terhubung</span>'
+    nama = f'Berkas {e(f["berkas_nomor"] or "")}'.strip() + f' ({f["berkas_id"]:04d})'
+    if izin.boleh_lihat(g.pengguna, f["berkas_pemilik"]):
+        nama = f'<a href="/berkas/{f["berkas_id"]}#p-foto">{nama}</a>'
+    return f'<span class="cap hijau">terhubung</span> {nama}'
 
 
 def _kartu(f):
@@ -106,6 +128,7 @@ def _kartu(f):
             f'<img src="{gambar}" alt="Foto dari HP" loading="lazy"></a>'
             f'<div><b>{e(f["nomor_berkas"])}</b>{catatan}'
             f'<div class="petunjuk">{e(f["pemotret"])} · {e(tanggal)} WITA · {lokasi}</div>'
+            f'<div>{_status(f)}</div>'
             f'<div style="margin-top:.4rem">{tombol}</div></div></div>')
 
 
