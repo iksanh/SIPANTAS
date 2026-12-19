@@ -5,6 +5,7 @@ sebagai lampiran BAP.
 Foto yang bukan hak pembacanya dijawab 404, bukan 403 — nomor urutnya mudah
 ditebak, dan keberadaannya pun bukan urusan petugas lain.
 """
+import math
 import re
 import urllib.parse as up
 
@@ -55,7 +56,7 @@ def daftar():
         f'<option value="{r["id"]:04d} · {e(r["nomor_berkas"] or "tanpa nomor")}"></option>'
         for r in foto_hp.berkas_yang_boleh_diubah(g.k, g.pengguna)) if baris and not bid else ""
     kartu = "".join(_kartu(f) for f in baris) or f'<div class="kosong"><b>{kosong}</b></div>'
-    isi = (f'<div class="kepala"><h1>{judul}</h1><div class="aksi">{aksi}</div></div>'
+    isi = (f'<div class="judul"><div><h1>{judul}</h1></div>{aksi}</div>'
            f'<div class="kartu"><div class="badan"><p class="petunjuk" style="margin-top:0">{petunjuk}</p>'
            f'{kartu}{_halaman(hal, total)}</div></div>'
            f'<datalist id="pilihan-berkas">{pilihan}</datalist>')
@@ -82,7 +83,7 @@ def _kartu(f):
         lokasi = "Tanpa lokasi"
     else:
         titik = f"{f['lat']:.6f}, {f['lon']:.6f}"
-        akurasi = f" (±{f['akurasi']:.0f} m)" if f["akurasi"] is not None else ""
+        akurasi = f" (±{math.ceil(f['akurasi'])} m)" if f["akurasi"] is not None else ""
         lokasi = (f'<a href="https://www.google.com/maps?q={f["lat"]:.6f},{f["lon"]:.6f}" '
                   f'target="_blank" rel="noopener noreferrer">{titik}</a>{akurasi}')
     tombol = ""
