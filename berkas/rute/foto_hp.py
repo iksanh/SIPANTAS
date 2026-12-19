@@ -12,6 +12,7 @@ import urllib.parse as up
 from flask import Blueprint, abort, g, redirect, request, send_file
 
 from .. import foto_hp, izin, kabar, util, web
+from ..dokumen import foto
 from ..util import ke_int
 from ..web import e
 
@@ -122,7 +123,7 @@ def _kartu(f):
         tombol += _tombol(f, "hapus", "Hapus", tanya="Hapus foto ini dari server?")
     tanggal = f'{util.tanggal_pendek(f["diambil"][:10]) or f["diambil"][:10]} {f["diambil"][11:16]}'
     catatan = f"<div>{e(f['catatan'])}</div>" if f["catatan"] else ""
-    gambar = f'/foto-hp/{f["id"]}/gambar'
+    gambar = f'/foto-hp/{f["id"]}/gambar?v={foto.versi(f["nama_file"])}'
     return (f'<div class="foto-baris" style="margin-bottom:1rem">'
             f'<a href="{gambar}" target="_blank" rel="noopener">'
             f'<img src="{gambar}" alt="Foto dari HP" loading="lazy"></a>'

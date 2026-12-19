@@ -6,6 +6,7 @@ tanpa ditekan Pakai, dan tidak menyeberang ke berkas petugas lain.
 """
 import io
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -335,6 +336,41 @@ class Halaman(DasarFoto):
         j = self.web().get(f"/foto-hp/{fid}/gambar")
         self.assertEqual((j.status_code, j.mimetype), (200, "image/jpeg"))
         self.assertEqual(self.web("siti").get(f"/foto-hp/{fid}/gambar").status_code, 404)
+
+    def test_gambar_foto_baru_tidak_memakai_simpanan_foto_yang_dihapus(self):
+        """Nomor foto yang dihapus bisa dipakai lagi oleh foto berikutnya, sedangkan
+        peramban menyimpan gambarnya sehari. Alamat keduanya harus berbeda."""
+        c = self.web()
+
+        def alamat():
+            return re.search(r'<img src="(/foto-hp/[^"]+)"', c.get("/foto-hp").get_data(as_text=True)).group(1)
+        fid = self.kirim(gambar=jpeg((40, 30))).json["id"]
+        lama = alamat()
+        c.post(f"/foto-hp/{fid}/hapus")
+        self.assertEqual(self.berkas_di_disk(), [])
+        isi = jpeg((50, 20))
+        self.kirim(kunci="foto-lain-0001", gambar=isi)
+        baru = alamat()
+        self.assertNotEqual(lama, baru)
+        with c.get(baru) as j:
+            self.assertEqual(j.get_data(), isi)
+
+    def test_lampiran_bap_juga_tidak_memakai_simpanan_lama(self):
+        bid = self.berkas("123/2026", self.budi)
+        fid = self.kirim().json["id"]
+        c = self.web()
+
+        def alamat():
+            c.post(f"/foto-hp/{fid}/pakai")
+            return re.search(r'<img src="(/foto/[^"]+)"', c.get(f"/berkas/{bid}").get_data(as_text=True)).group(1)
+        lama = alamat()
+        k = db.sambung()
+        foto.atur(k, bid, [], [])
+        k.commit()
+        k.close()
+        baru = alamat()
+        self.assertNotEqual(lama, baru)
+        self.assertEqual(c.get(baru).status_code, 200)
 
     def test_hubungkan_lewat_web(self):
         fid = self.kirim(nomor_berkas="SALAH").json["id"]

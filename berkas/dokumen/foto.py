@@ -9,6 +9,7 @@ Word tidak selalu menghormati tanda itu. Kalau Pillow terpasang, foto diputar
 tegak dan diperkecil sekali saat diunggah, jadi DOCX-nya tetap ringan. Tanpa
 Pillow, JPEG/PNG disimpan apa adanya.
 """
+import hashlib
 import io
 import os
 import secrets
@@ -28,6 +29,13 @@ except ImportError:         # pragma: no cover - Pillow tidak wajib
 
 def jalur(nama_file):
     return os.path.join(DIR_FOTO, os.path.basename(nama_file or ""))
+
+
+def versi(nama_file):
+    """Penanda di alamat gambar (?v=...). Peramban menyimpan gambar sehari,
+    sedangkan SQLite memakai ulang nomor foto yang sudah dihapus; tanpa penanda
+    ini foto baru tampil dengan gambar foto lama."""
+    return hashlib.sha1((nama_file or "").encode()).hexdigest()[:10]
 
 
 def ada(f):
