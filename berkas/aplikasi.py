@@ -17,7 +17,7 @@ from urllib.parse import quote, urlparse
 from flask import Flask, Response, abort, g, redirect, request
 
 from . import db, izin, jalur, sesi, web
-from .rute import (auth, berkas, pengaturan, pradaftar, referensi, sinkron,
+from .rute import (auth, berkas, hp, pengaturan, pradaftar, referensi, sinkron,
                    template, unduhan, unggah)
 
 # Endpoint yang boleh dibuka tanpa masuk.
@@ -61,6 +61,10 @@ def buat_aplikasi():
         bukan di halaman galat yang tidak bisa diapa-apakan petugas.
         """
         g.k = db.sambung()
+        if request.blueprint == hp.bp.name:
+            # Aplikasi HP memakai token sendiri, bukan kuki — lihat rute/hp.py.
+            g.pengguna = g.csrf = None
+            return None
         g.pengguna, g.csrf = sesi.muat(g.k, request.cookies.get(sesi.NAMA_KUKI))
         if not g.pengguna:
             # Belum masuk: tokennya dari kuki tamu, untuk menjaga halaman masuk.
@@ -183,4 +187,5 @@ def buat_aplikasi():
     app.register_blueprint(unduhan.bp)
     app.register_blueprint(sinkron.bp)
     app.register_blueprint(unggah.bp)
+    app.register_blueprint(hp.bp)
     return app

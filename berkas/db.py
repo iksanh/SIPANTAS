@@ -39,6 +39,13 @@ CREATE TABLE IF NOT EXISTS sesi (
   kedaluwarsa TEXT NOT NULL,
   csrf TEXT NOT NULL DEFAULT ''        -- token anti-CSRF, seumur sesi
 );
+-- Masuk lewat aplikasi HP (berkas/token_hp.py). Yang disimpan hash tokennya.
+CREATE TABLE IF NOT EXISTS token_hp (
+  token_hash TEXT PRIMARY KEY,
+  pengguna_id INTEGER NOT NULL REFERENCES pengguna(id) ON DELETE CASCADE,
+  sandi_sidik TEXT NOT NULL,           -- berubah saat sandi diganti, tokennya mati
+  kedaluwarsa TEXT NOT NULL
+);
 
 -- ---------- referensi ----------
 CREATE TABLE IF NOT EXISTS ref_jenis_hak (
