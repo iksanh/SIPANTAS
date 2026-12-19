@@ -152,6 +152,27 @@ class Hp(uji_web.Dasar):
     def test_keluar_dengan_token_mati_tetap_berhasil(self):
         self.assertEqual(self.c.post("/api/hp/keluar").status_code, 200)
 
+    # ------------------------------------------------------------ wilayah
+    def wilayah(self, token):
+        return self.c.get("/api/hp/wilayah", headers={"Authorization": f"Bearer {token}"})
+
+    def test_wilayah_berisi_semua_desa_dengan_kecamatannya(self):
+        k = db.sambung()
+        kid = db.sisip_id(k, "INSERT INTO ref_kecamatan (nama) VALUES ('Kec Uji Wilayah')")
+        did = db.sisip_id(k, "INSERT INTO ref_desa (nama,jenis,kecamatan_id) "
+                             "VALUES ('Zebra','Kelurahan',?)", (kid,))
+        k.commit()
+        k.close()
+        j = self.wilayah(self.masuk().json["token"])
+        self.assertEqual(j.status_code, 200)
+        self.assertIn({"id": did, "nama": "Zebra", "jenis": "Kelurahan",
+                       "kecamatan": "Kec Uji Wilayah"}, j.json["desa"])
+        self.assertEqual(len(j.json["desa"]), self.sql("SELECT COUNT(*) AS n FROM ref_desa")[0]["n"])
+
+    def test_wilayah_perlu_token(self):
+        j = self.wilayah("ngawur")
+        self.assertEqual((j.status_code, j.json), (401, {"galat": "token_tidak_berlaku"}))
+
     # ------------------------------------------------------------ batas dengan web
     def test_token_hp_tidak_membuka_halaman_web(self):
         token = self.masuk().json["token"]

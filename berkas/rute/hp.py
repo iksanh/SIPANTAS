@@ -84,6 +84,16 @@ def cari_berkas():
     return jsonify(berkas=foto_hp.cari(g.k, p, (request.args.get("cari") or "")[:200]))
 
 
+@bp.get("/wilayah")
+def wilayah():
+    """Semua desa/kelurahan, untuk disimpan di HP dan dipilih tanpa internet."""
+    if not token_hp.muat(g.k, _token_dari_kepala()):
+        return _galat("token_tidak_berlaku", 401)
+    baris = g.k.execute("SELECT d.id, d.nama, d.jenis, c.nama AS kecamatan FROM ref_desa d "
+                        "JOIN ref_kecamatan c ON c.id=d.kecamatan_id ORDER BY c.nama, d.nama, d.id")
+    return jsonify(desa=[dict(r) for r in baris])
+
+
 # ------------------------------------------------------------------ foto
 POLA_KUNCI = re.compile(r"[A-Za-z0-9-]{8,64}")
 
