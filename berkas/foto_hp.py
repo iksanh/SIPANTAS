@@ -152,6 +152,18 @@ def simpan(k, pengguna, data, isi):
     return dict(k.execute("SELECT * FROM foto_hp WHERE kunci=?", (data["kunci"],)).fetchone())
 
 
+def status(k, kunci):
+    """Keadaan foto yang pernah dikirim HP. Yang tidak ada lagi berarti sudah
+    dihapus lewat web. Kuncinya acak, jadi hanya HP pengirimnya yang tahu."""
+    kunci = list(dict.fromkeys(kunci))
+    if not kunci:
+        return []
+    tanda = ",".join("?" * len(kunci))
+    ada = {r["kunci"]: r["berkas_id"] is not None for r in k.execute(
+        f"SELECT kunci, berkas_id FROM foto_hp WHERE kunci IN ({tanda})", tuple(kunci))}
+    return [{"kunci": n, "ada": n in ada, "terhubung": ada.get(n, False)} for n in kunci]
+
+
 def _buang(nama):
     try:
         os.remove(jalur(nama))

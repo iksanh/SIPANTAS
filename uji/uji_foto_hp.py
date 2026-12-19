@@ -249,6 +249,49 @@ class Cari(DasarFoto):
         self.assertEqual((j.status_code, j.json), (401, {"galat": "token_tidak_berlaku"}))
 
 
+class Status(DasarFoto):
+    def status(self, kunci, token=None):
+        return self.hp.post("/api/hp/foto/status", json={"kunci": kunci},
+                            headers={"Authorization": f"Bearer {token or self.token}"})
+
+    def test_mengikuti_perubahan_di_web(self):
+        fid = self.kirim(nomor_berkas="SALAH").json["id"]
+        self.berkas("123/2026", self.budi)
+        c = self.web()
+        self.assertEqual(self.status([KUNCI]).json,
+                         {"foto": [{"kunci": KUNCI, "ada": True, "terhubung": False}]})
+        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": "123/2026"})
+        self.assertEqual(self.status([KUNCI]).json["foto"][0]["terhubung"], True)
+        c.post(f"/foto-hp/{fid}/hapus")
+        self.assertEqual(self.status([KUNCI]).json,
+                         {"foto": [{"kunci": KUNCI, "ada": False, "terhubung": False}]})
+
+    def test_foto_yang_dihapus_bisa_dikirim_lagi(self):
+        fid = self.kirim().json["id"]
+        self.web().post(f"/foto-hp/{fid}/hapus")
+        self.assertEqual(self.kirim().status_code, 200)
+        self.assertEqual(len(self.baris()), 1)
+        self.assertTrue(self.status([KUNCI]).json["foto"][0]["ada"])
+
+    def test_dijawab_sesuai_urutan_dan_tanpa_dobel(self):
+        self.kirim()
+        j = self.status(["tidak-pernah-ada", KUNCI, KUNCI]).json["foto"]
+        self.assertEqual([(f["kunci"], f["ada"]) for f in j],
+                         [("tidak-pernah-ada", False), (KUNCI, True)])
+        self.assertEqual(self.status([]).json, {"foto": []})
+
+    def test_perlu_token(self):
+        j = self.status([KUNCI], token="ngawur")
+        self.assertEqual((j.status_code, j.json), (401, {"galat": "token_tidak_berlaku"}))
+
+    def test_permintaan_salah(self):
+        kepala = {"Authorization": f"Bearer {self.token}"}
+        for isi in (None, [], {}, {"kunci": "teks"}, {"kunci": [1]}, {"kunci": ["a b"]},
+                    {"kunci": [f"kunci-{i:04d}" for i in range(201)]}):
+            j = self.hp.post("/api/hp/foto/status", json=isi, headers=kepala)
+            self.assertEqual((j.status_code, j.json), (400, {"galat": "permintaan_salah"}), isi)
+
+
 class Halaman(DasarFoto):
     def test_daftar_hanya_milik_sendiri_kecuali_admin(self):
         self.kirim(nomor_berkas="SALAH-KETIK")

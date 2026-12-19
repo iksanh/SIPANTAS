@@ -96,6 +96,8 @@ def wilayah():
 
 # ------------------------------------------------------------------ foto
 POLA_KUNCI = re.compile(r"[A-Za-z0-9-]{8,64}")
+MAKS_KUNCI = 200                                # sekali tanya status
+MAKS_ISIAN_STATUS = 16 * 1024
 
 
 def _angka(nama, bawah, atas):
@@ -123,6 +125,21 @@ def _isian_foto():
             and (data["lat"] is None) == (data["lon"] is None) and "foto" in request.files):
         raise ValueError("isian")
     return data
+
+
+@bp.post("/foto/status")
+def status_foto():
+    """Apakah foto yang pernah dikirim masih ada, dan sudah terhubung ke berkas."""
+    if not token_hp.muat(g.k, _token_dari_kepala()):
+        return _galat("token_tidak_berlaku", 401)
+    if request.content_length is None or request.content_length > MAKS_ISIAN_STATUS:
+        return _galat("permintaan_salah", 400)
+    isi = request.get_json(silent=True)
+    kunci = isi.get("kunci") if isinstance(isi, dict) else None
+    if not (isinstance(kunci, list) and len(kunci) <= MAKS_KUNCI
+            and all(isinstance(n, str) and POLA_KUNCI.fullmatch(n) for n in kunci)):
+        return _galat("permintaan_salah", 400)
+    return jsonify(foto=foto_hp.status(g.k, kunci))
 
 
 @bp.post("/foto")
