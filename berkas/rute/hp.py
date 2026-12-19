@@ -75,6 +75,15 @@ def keluar():
     return jsonify(ok=True)
 
 
+@bp.get("/berkas")
+def cari_berkas():
+    """Mencari berkas lewat nomor atau NIB, untuk mengisi data foto di HP."""
+    p = token_hp.muat(g.k, _token_dari_kepala())
+    if not p:
+        return _galat("token_tidak_berlaku", 401)
+    return jsonify(berkas=foto_hp.cari(g.k, p, (request.args.get("cari") or "")[:200]))
+
+
 # ------------------------------------------------------------------ foto
 POLA_KUNCI = re.compile(r"[A-Za-z0-9-]{8,64}")
 
@@ -97,7 +106,8 @@ def _isian_foto():
             "catatan": (f.get("catatan") or "").strip() or None,
             "diambil": foto_hp.waktu(f.get("diambil")),
             "lat": _angka("lat", -90, 90), "lon": _angka("lon", -180, 180),
-            "akurasi": _angka("akurasi", 0, 1e7)}
+            "akurasi": _angka("akurasi", 0, 1e7),
+            "berkas_id": int(f.get("berkas_id") or 0)}
     if not (POLA_KUNCI.fullmatch(data["kunci"]) and 0 < len(data["nomor_berkas"]) <= 200
             and len(data["catatan"] or "") <= 4000
             and (data["lat"] is None) == (data["lon"] is None) and "foto" in request.files):

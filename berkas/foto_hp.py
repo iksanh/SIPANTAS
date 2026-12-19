@@ -19,6 +19,7 @@ DIR = os.path.join(letak.FOTO, "hp")
 MAKS_KIRIMAN = 15 * 1024 * 1024
 MAKS_PIKSEL = 60_000_000
 PER_HALAMAN = 50
+MAKS_HASIL_CARI = 20
 # Waktu memotret dicatat menurut jam kantor, apa pun zona waktu servernya.
 WITA = dt.timezone(dt.timedelta(hours=8))
 
@@ -76,6 +77,48 @@ def cocokkan(k, pengguna, nomor):
             if cari and _sama(r["nomor_berkas"]) == cari]
 
 
+def _nib_sama(cari, nib):
+    """NIB sering hanya tersimpan nomor urutnya (lima angka terakhir). Kalau
+    salah satunya begitu, yang dibandingkan nomor urutnya saja."""
+    a, b = re.sub(r"\D", "", cari), re.sub(r"\D", "", nib or "")
+    if not a or not b:
+        return False
+    if min(len(a), len(b)) <= 5:
+        return a[-5:].zfill(5) == b[-5:].zfill(5)
+    return a == b
+
+
+def cari(k, pengguna, kata):
+    """Berkas yang boleh dilihat pengguna ini, dicari lewat nomor berkas atau NIB.
+    Untuk mengisi data foto di HP, jadi yang dikembalikan hanya seperlunya."""
+    nomor = _sama(kata)
+    if not nomor:
+        return []
+    mirip_nib = re.fullmatch(r"[\d.\-]+", nomor) is not None
+    cocok = []
+    for r in k.execute("SELECT b.id, b.nomor_berkas, b.dibuat_oleh, t.nib, d.nama AS desa, "
+                       "d.jenis AS desa_jenis, c.nama AS kecamatan FROM berkas b "
+                       "LEFT JOIN bidang_tanah t ON t.berkas_id=b.id "
+                       "LEFT JOIN ref_desa d ON d.id=t.desa_id "
+                       "LEFT JOIN ref_kecamatan c ON c.id=d.kecamatan_id ORDER BY b.id DESC"):
+        milik_berkas_ini = _sama(r["nomor_berkas"])
+        if not (nomor in (milik_berkas_ini, milik_berkas_ini.split("/")[0])
+                or (mirip_nib and _nib_sama(nomor, r["nib"]))):
+            continue
+        if izin.boleh_lihat(pengguna, r["dibuat_oleh"]):
+            cocok.append(r)
+        if len(cocok) == MAKS_HASIL_CARI:
+            break
+    hasil = []
+    for r in cocok:
+        p = k.execute("SELECT nama FROM pihak WHERE berkas_id=? AND peran IN "
+                      "('penerima_hak','pemohon') ORDER BY urut, id LIMIT 1", (r["id"],)).fetchone()
+        hasil.append({"id": r["id"], "nomor_berkas": (r["nomor_berkas"] or "").strip() or f"#{r['id']:04d}",
+                      "nib": r["nib"], "desa": r["desa"], "desa_jenis": r["desa_jenis"],
+                      "kecamatan": r["kecamatan"], "pemohon": p["nama"] if p else None})
+    return hasil
+
+
 # ------------------------------------------------------------ menyimpan
 def simpan(k, pengguna, data, isi):
     """Simpan satu kiriman. `kunci` yang sudah ada mengembalikan baris lamanya,
@@ -83,7 +126,9 @@ def simpan(k, pengguna, data, isi):
     lama = k.execute("SELECT * FROM foto_hp WHERE kunci=?", (data["kunci"],)).fetchone()
     if lama:
         return dict(lama)
-    cocok = cocokkan(k, pengguna, data["nomor_berkas"])
+    # Berkas yang dipilih di HP didahulukan: nomornya bisa saja kembar.
+    cocok = [r["id"] for r in berkas_yang_boleh_diubah(k, pengguna) if r["id"] == data["berkas_id"]]
+    cocok = cocok or cocokkan(k, pengguna, data["nomor_berkas"])
     os.makedirs(DIR, exist_ok=True)
     nama = f"{secrets.token_hex(16)}.jpg"
     try:

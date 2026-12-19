@@ -176,6 +176,79 @@ class Hubungan(DasarFoto):
         self.assertEqual(len(self.berkas_di_disk()), 1)
 
 
+    def test_berkas_yang_dipilih_di_hp_menang_atas_nomor_kembar(self):
+        self.berkas("3/2026", self.budi)
+        kedua = self.berkas("3/2026", self.budi)
+        self.assertTrue(self.kirim(nomor_berkas="3/2026", berkas_id=str(kedua)).json["terhubung"])
+        self.assertEqual(self.baris()[0]["berkas_id"], kedua)
+
+    def test_berkas_pilihan_milik_orang_lain_diabaikan(self):
+        lain = self.berkas("9/2026", self.siti)
+        j = self.kirim(nomor_berkas="9/2026", berkas_id=str(lain))
+        self.assertEqual((j.status_code, j.json["terhubung"]), (200, False))
+
+    def test_berkas_id_bukan_angka_ditolak(self):
+        self.assertEqual(self.kirim(berkas_id="abc").status_code, 400)
+
+
+class Cari(DasarFoto):
+    def lengkap(self, nomor, pemilik, nib=None, desa="Moutong", pemohon="Ahmad"):
+        bid = self.berkas(nomor, pemilik)
+        kec = self.sql("SELECT id FROM ref_kecamatan WHERE nama='Kec Cari'")
+        kid = kec[0]["id"] if kec else self._sisip("INSERT INTO ref_kecamatan (nama) VALUES (?)", "Kec Cari")
+        ds = self.sql("SELECT id FROM ref_desa WHERE nama=? AND kecamatan_id=?", desa, kid)
+        did = ds[0]["id"] if ds else self._sisip(
+            "INSERT INTO ref_desa (nama,jenis,kecamatan_id) VALUES (?,'Kelurahan',?)", desa, kid)
+        self.sql("INSERT INTO bidang_tanah (berkas_id,desa_id,nib) VALUES (?,?,?)", bid, did, nib)
+        self.sql("INSERT INTO pihak (berkas_id,peran,nama,urut) VALUES (?,'kuasa','Kuasanya',0)", bid)
+        self.sql("INSERT INTO pihak (berkas_id,peran,nama,urut) VALUES (?,'penerima_hak',?,1)", bid, pemohon)
+        return bid
+
+    def cari(self, kata, token=None):
+        return self.hp.get("/api/hp/berkas", query_string={"cari": kata},
+                           headers={"Authorization": f"Bearer {token or self.token}"})
+
+    def id_hasil(self, kata):
+        return [b["id"] for b in self.cari(kata).json["berkas"]]
+
+    def test_isi_lengkap(self):
+        bid = self.lengkap("123/2026", self.budi, "30.05.02.10.00571")
+        self.assertEqual(self.cari(" 123 / 2026").json, {"berkas": [{
+            "id": bid, "nomor_berkas": "123/2026", "nib": "30.05.02.10.00571", "desa": "Moutong",
+            "desa_jenis": "Kelurahan", "kecamatan": "Kec Cari", "pemohon": "Ahmad"}]})
+
+    def test_cocok_lewat_nomor_tanpa_tahun_dan_nib(self):
+        a = self.lengkap("123/2026", self.budi, "30.05.02.10.00571")
+        b = self.lengkap("77/2026", self.budi, "00571")
+        c = self.lengkap("88/2026", self.budi, "30.05.02.11.00571")
+        self.assertEqual(self.id_hasil("123"), [a])
+        self.assertEqual(self.id_hasil("571"), [c, b, a])
+        self.assertEqual(self.id_hasil("30.05.02.10.00571"), [b, a])
+        self.assertEqual(self.id_hasil("12"), [])
+        self.assertEqual(self.id_hasil("  "), [])
+
+    def test_berkas_tanpa_data_tanah_dan_nomor(self):
+        bid = self.berkas(None, self.budi)
+        self.sql("INSERT INTO bidang_tanah (berkas_id,nib) VALUES (?,'00009')", bid)
+        (b,) = self.cari("9").json["berkas"]
+        self.assertEqual((b["nomor_berkas"], b["desa"], b["kecamatan"], b["pemohon"]),
+                         (f"#{bid:04d}", None, None, None))
+
+    def test_hanya_yang_boleh_dilihat(self):
+        self.lengkap("5/2026", self.siti)
+        arsip = self.lengkap("5/2026", None)
+        self.assertEqual(self.id_hasil("5/2026"), [arsip])
+
+    def test_dibatasi_dua_puluh(self):
+        for _ in range(22):
+            self.berkas("6/2026", self.budi)
+        self.assertEqual(len(self.id_hasil("6/2026")), 20)
+
+    def test_perlu_token(self):
+        j = self.cari("1", token="ngawur")
+        self.assertEqual((j.status_code, j.json), (401, {"galat": "token_tidak_berlaku"}))
+
+
 class Halaman(DasarFoto):
     def test_daftar_hanya_milik_sendiri_kecuali_admin(self):
         self.kirim(nomor_berkas="SALAH-KETIK")
