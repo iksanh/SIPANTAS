@@ -312,9 +312,9 @@ class Berkas(Dasar):
             for kec, nama in (("Kec Saring A", "Desa Kembar"), ("Kec Saring B", "Desa Kembar"),
                               ("Kec Saring B", "Desa Lain")):
                 kid = (k.execute("SELECT id FROM ref_kecamatan WHERE nama=?", (kec,)).fetchone()
-                       or [k.execute("INSERT INTO ref_kecamatan(nama) VALUES (?)", (kec,)).lastrowid])[0]
-                desa[kec, nama] = k.execute("INSERT INTO ref_desa(nama, kecamatan_id) VALUES (?, ?)",
-                                            (nama, kid)).lastrowid
+                       or [db.sisip_id(k, "INSERT INTO ref_kecamatan(nama) VALUES (?)", (kec,))])[0]
+                desa[kec, nama] = db.sisip_id(
+                    k, "INSERT INTO ref_desa(nama, kecamatan_id) VALUES (?, ?)", (nama, kid))
             k.commit()
         finally:
             k.close()
@@ -338,9 +338,9 @@ class Berkas(Dasar):
         c = self.klien(masuk=True)
         k = db.sambung()
         try:
-            kid = k.execute("INSERT INTO ref_kecamatan(nama) VALUES ('Kec Kepala')").lastrowid
-            did = k.execute("INSERT INTO ref_desa(nama, jenis, kecamatan_id) "
-                            "VALUES ('Desa Kepala', 'Kelurahan', ?)", (kid,)).lastrowid
+            kid = db.sisip_id(k, "INSERT INTO ref_kecamatan(nama) VALUES ('Kec Kepala')")
+            did = db.sisip_id(k, "INSERT INTO ref_desa(nama, jenis, kecamatan_id) "
+                                 "VALUES ('Desa Kepala', 'Kelurahan', ?)", (kid,))
             k.commit()
         finally:
             k.close()
