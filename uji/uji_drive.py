@@ -321,6 +321,21 @@ class Sinkron(DasarDrive):
                          {"Foto/Hak Milik/2026/00777 - 45-2026"})
         self.assertEqual(self.sinkron().pindah, 0)
 
+    def test_pindah_ke_folder_yang_dibuang_tidak_dianggap_beres(self):
+        tujuan, asal = self.isi_berkas(nib="00777"), self.isi_berkas(nib=None, nomor="9/2026")
+        self.foto_bap(tujuan)
+        a = self.foto_bap(asal)
+        self.sinkron()
+        self.d.buang(next(i for i, f in self.d.file.items() if f["nama"] == "00777 - 45-2026"))
+        self.sql("UPDATE berkas SET nomor_berkas='45/2026' WHERE id=?", asal)
+        self.sql("UPDATE bidang_tanah SET nib='00777' WHERE berkas_id=?", asal)
+        self.assertEqual(self.sinkron().gagal, 1)
+        self.sinkron()
+        r = self.baris_foto(a)
+        self.assertEqual(r["drive_status"], "migrated")
+        self.assertFalse(self.d.info(r["drive_file_id"])["trashed"])
+        self.assertEqual(len(self.d.foto()), 2)
+
     def test_rencana_tidak_mengubah_apa_pun(self):
         self.foto_bap(self.isi_berkas(), b"12345")
         lihat = lambda: [self.sql(f"SELECT * FROM {t}") for t in      # noqa: E731

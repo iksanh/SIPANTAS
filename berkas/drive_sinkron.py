@@ -228,6 +228,13 @@ def _pindahkan(k, d, induk, r):
                 raise Galat("hilang dari Drive dan tidak ada lagi di disk") from None
             k.commit()
         raise Galat("folder atau filenya hilang dari Drive") from None
+    if d.info(r["drive_file_id"])["trashed"]:
+        # Yang dibuang bisa foldernya, bisa filenya sendiri.
+        _lupakan_folder_hilang(k, d, folder)
+        if _unggah_ulang(k, r):
+            db.antre_buang_drive(k, r["drive_file_id"])
+        k.commit()
+        raise Galat("ada di Sampah Drive")
     k.execute(f"UPDATE {r['tabel']} SET drive_letak=? WHERE id=? AND nama_file=?",
               (f"{folder}/{nama}", r["id"], r["nama_file"]))
     k.commit()
