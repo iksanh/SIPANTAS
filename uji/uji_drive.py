@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -15,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from berkas import db, drive, drive_foto, drive_periksa as dp, drive_sinkron as ds  # noqa: E402
 from berkas import foto_hp, jalur, konfigurasi                          # noqa: E402
-from berkas.dokumen import foto                                      # noqa: E402
+from berkas.dokumen import foto, terbitkan                           # noqa: E402
 from berkas.perkakas import drive_masuk, drive_sinkron as perintah   # noqa: E402
 from berkas.perkakas import drive_periksa as perintah_periksa        # noqa: E402
 from uji import uji_foto_hp                                          # noqa: E402
@@ -615,6 +616,54 @@ class WebDrive(DasarDrive):
         self.assertEqual(len(baru), 1)
         with open(foto.jalur(baru[0]["nama_file"]), "rb") as fh:
             self.assertTrue(fh.read())
+
+
+class BapDrive(DasarDrive):
+    """BAP memuat foto yang file lokalnya sudah tidak ada, atau tidak dibuat sama sekali."""
+
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.object(drive_foto, "_drive", return_value=self.d)
+        p.start()
+        self.addCleanup(p.stop)
+        drive_foto._rehat_sampai = 0
+        self.keluaran = tempfile.mkdtemp(prefix="uji-keluaran-")
+        self.addCleanup(shutil.rmtree, self.keluaran, True)
+        for nama, nilai in (("DIR_KELUARAN", self.keluaran),
+                            ("_kata_penyambung", lambda *a, **kw: 0)):
+            p = mock.patch.object(terbitkan, nama, nilai)
+            p.start()
+            self.addCleanup(p.stop)
+        self.bid = self.isi_berkas()
+        self.foto_bap(self.bid, b"satu")
+        dua = self.foto_bap(self.bid, b"dua")
+        self.sinkron()
+        os.remove(foto.jalur(self.baris_foto(dua)["nama_file"]))
+
+    def rakit(self):
+        self.jalur, terbaca = [], []
+
+        def render(template, c, tujuan, foto=(), kepala_lampiran=()):
+            for jalur_foto, _ in foto:
+                self.jalur.append(jalur_foto)
+                with open(jalur_foto, "rb") as fh:
+                    terbaca.append(fh.read())
+            open(tujuan, "wb").close()
+
+        with mock.patch.object(terbitkan.docxgen, "render", render), self.koneksi() as k:
+            terbitkan.rakit(k, self.bid, "bap")
+        return terbaca
+
+    def test_bap_memuat_foto_dari_drive(self):
+        self.assertEqual(self.rakit(), [b"satu", b"dua"])
+        self.assertFalse(any(os.path.exists(j) for j in self.jalur))   # folder sementara dibuang
+
+    def test_google_mati_bap_tidak_dibuat(self):
+        with mock.patch.object(self.d, "unduh", side_effect=drive.Berhenti("putus")), \
+                self.assertRaises(ValueError) as c:
+            self.rakit()
+        self.assertIn("Foto lapangan ke-2 tidak bisa diambil dari Google Drive", str(c.exception))
+        self.assertEqual(os.listdir(self.keluaran), [])
 
 
 try:

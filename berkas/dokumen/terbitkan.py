@@ -2,8 +2,9 @@
 """Terbitkan dokumen: beri nomor, rakit DOCX, catat di arsip."""
 import os
 import re
+import tempfile
 
-from .. import db
+from .. import db, drive_foto
 from . import docxgen
 from . import foto as foto_lapang
 from . import konteks
@@ -131,15 +132,32 @@ def rakit(k, berkas_id, jenis):
             f"Template {jenis}.docx belum ada. Jalankan: python siapkan_template.py")
 
     foto, kepala = [], []
-    if jenis == "bap":
-        foto = [(foto_lapang.jalur(f["nama_file"]), f.get("keterangan") or "")
-                for f in d["foto"] if f["ada"]]
-        kepala = _kepala_lampiran(c, d)
-
     tujuan = os.path.join(DIR_KELUARAN, _nama_file(d, jenis))
-    docxgen.render(template, c, tujuan, foto=foto, kepala_lampiran=kepala)
+    with tempfile.TemporaryDirectory(prefix="foto-bap-") as sementara:
+        if jenis == "bap":
+            foto = _foto_bap(d, sementara)
+            kepala = _kepala_lampiran(c, d)
+        docxgen.render(template, c, tujuan, foto=foto, kepala_lampiran=kepala)
     _kata_penyambung(k, jenis, tujuan)
     return tujuan, c, d
+
+
+def _foto_bap(d, folder):
+    """(jalur, keterangan) setiap foto lampiran BAP. Isinya ditulis ke `folder`
+    dulu, karena sebagian foto mungkin hanya ada di Google Drive. BAP tidak boleh
+    diam-diam kehilangan foto, jadi satu foto yang gagal menghentikan perakitan."""
+    hasil = []
+    for n, f in enumerate((f for f in d["foto"] if f["ada"]), 1):
+        try:
+            isi = drive_foto.isi("foto_lapang", f)
+        except drive_foto.TidakTersedia as ex:
+            raise ValueError(f"Foto lapangan ke-{n} tidak bisa diambil dari Google Drive: {ex}. "
+                             "BAP belum dibuat; coba lagi sebentar lagi.") from None
+        jalur_foto = os.path.join(folder, f"{n:03d}-{os.path.basename(f['nama_file'])}")
+        with open(jalur_foto, "wb") as fh:
+            fh.write(isi)
+        hasil.append((jalur_foto, f.get("keterangan") or ""))
+    return hasil
 
 
 def rakit_ulang(k, nama_file):
