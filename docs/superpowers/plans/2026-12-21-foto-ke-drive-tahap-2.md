@@ -24,15 +24,15 @@
 - **`drive_sinkron --kembalikan`** pindah ke tahap 4, bersama skrip hapus. Perintah itu baru berguna setelah file lokal dihapus.
 
 ## Review Focus
-1. Google mati saat petugas membuka halaman berkas: halaman tetap terbuka cepat, foto tampil sebagai gambar pengganti, dan utas waitress tidak tertahan (Tugas 2 dan 3).
-2. Isi unduhan berbeda dengan `drive_md5`: ditolak, tidak ditampilkan, dan tidak masuk BAP (Tugas 2).
-3. Petugas tanpa izin meminta `/foto/<id>` milik berkas lain: 403 sebelum Drive dihubungi (Tugas 3).
-4. Foto yang hilang di disk dan belum `migrated`: tetap dianggap tidak ada, seperti sekarang (Tugas 2).
-5. Beberapa utas mengambil foto bersamaan: objek Drive tidak dipakai bersama antar-utas (Tugas 2).
+1. Google mati saat petugas membuka halaman berkas: halaman tetap terbuka cepat, foto tampil sebagai gambar pengganti, dan utas waitress tidak tertahan (Task 2 dan 3).
+2. Isi unduhan berbeda dengan `drive_md5`: ditolak, tidak ditampilkan, dan tidak masuk BAP (Task 2).
+3. Petugas tanpa izin meminta `/foto/<id>` milik berkas lain: 403 sebelum Drive dihubungi (Task 3).
+4. Foto yang hilang di disk dan belum `migrated`: tetap dianggap tidak ada, seperti sekarang (Task 2).
+5. Beberapa utas mengambil foto bersamaan: objek Drive tidak dipakai bersama antar-utas (Task 2).
 
 ---
 
-### Tugas 1: `Drive.unduh` dan sambungan untuk pembaca
+### Task 1: `Drive.unduh` dan sambungan untuk pembaca
 **Files:** ubah `berkas/drive.py`; uji `uji/uji_drive.py` (kelas `KlienGoogle`).
 **Produces:**
 - `Drive.unduh(fid) -> bytes` lewat `files().get_media`.
@@ -42,7 +42,7 @@
 - [ ] Uji gagal `test_unduh_404_tidak_ada`: 404 menjadi `drive.TidakAda`.
 - [ ] Implementasi. Jalankan `python -m unittest uji.uji_drive` sampai lulus, lalu commit.
 
-### Tugas 2: `berkas/drive_foto.py`
+### Task 2: `berkas/drive_foto.py`
 **Files:** buat `berkas/drive_foto.py`; ubah `berkas/dokumen/foto.py` (`ada`); uji `uji/uji_drive.py` (kelas baru `BacaFoto`, dan `DriveTiruan.unduh`).
 **Consumes:** `Drive.unduh`, `drive.sambung(batas_waktu, ulang)`, `drive.aktif()`.
 **Produces:**
@@ -60,7 +60,7 @@ Aturan sambungan:
 - [ ] Uji gagal: `test_lokal_didahulukan` (Drive tidak dipanggil), `test_lokal_hilang_diambil_dari_drive`, `test_belum_migrated_tidak_ada` (`ada` bernilai False dan `isi` melempar), `test_md5_beda_ditolak`, `test_hilang_dari_drive_tidak_tersedia`, `test_google_mati_rehat_60_detik` (panggilan kedua tidak menyentuh Drive; dengan `time.monotonic` dipajukan 61 detik, Drive dipanggil lagi), `test_setelan_kosong_tidak_tersedia`, `test_foto_ada_mengikuti_aturan_yang_sama`.
 - [ ] Implementasi. Uji lulus, commit.
 
-### Tugas 3: Rute web dan gambar kecil
+### Task 3: Rute web dan gambar kecil
 **Files:** ubah `berkas/rute/unduhan.py` (`lihat_foto`), `berkas/rute/foto_hp.py` (`gambar`), `berkas/foto_hp.py` (`gambar_kecil`, `pakai`); uji `uji/uji_drive.py` (kelas baru `WebDrive`, turunan `DasarDrive`, memakai klien web dari `uji_web.Dasar`).
 **Consumes:** `drive_foto.isi`, `drive_foto.TidakTersedia`.
 **Produces:**
@@ -71,7 +71,7 @@ Aturan sambungan:
 - [ ] Uji gagal: file lokal dihapus dan foto `migrated`. `/foto/<id>` dan `/foto-hp/<id>/gambar` menjawab isi yang sama dengan aslinya; `?kecil=1` menjawab JPEG dan membuat satu file di `hp/kecil/`. Pengguna tanpa izin mendapat 403 dan `DriveTiruan` tidak dipanggil sama sekali. Drive yang melempar `Berhenti` menghasilkan 200 dengan SVG dan `no-store`. Foto belum `migrated` dan tanpa file menghasilkan 404. `pakai` atas foto HP yang filenya hilang tetap menyalin ke `foto_lapang` dengan isi yang sama.
 - [ ] Implementasi. Uji `uji_drive` dan `uji_foto_hp` lulus, commit.
 
-### Tugas 4: BAP memakai foto dari Drive
+### Task 4: BAP memakai foto dari Drive
 **Files:** ubah `berkas/dokumen/terbitkan.py` (`rakit`); uji `uji/uji_drive.py` (kelas baru `BapDrive`).
 **Consumes:** `drive_foto.isi`, `drive_foto.TidakTersedia`.
 **Produces:** untuk `jenis == "bap"`, setiap foto yang `ada` ditulis ke `tempfile.TemporaryDirectory()` dengan nama aslinya. Jalur sementara itu diberikan ke `docxgen.render`, dan foldernya dibuang sesudah render. Bila satu foto `TidakTersedia`, lemparkan `ValueError("Foto lapangan ke-{n} tidak bisa diambil dari Google Drive: {pesan}. BAP belum dibuat; coba lagi sebentar lagi.")`. Rute cetak sudah menampilkan pesan `Exception` kepada petugas.
@@ -79,7 +79,7 @@ Aturan sambungan:
 - [ ] Uji gagal: berkas dengan dua foto, file lokal salah satunya dihapus (`migrated`). Hasil `rakit(k, bid, "bap")` memuat dua gambar, dihitung dari `word/media/` di dalam DOCX. Isi gambar yang diambil dari Drive sama dengan aslinya. Bila Drive melempar `Berhenti`, hasilnya `ValueError` dengan teks "tidak bisa diambil dari Google Drive", dan tidak ada file baru di `DIR_KELUARAN`.
 - [ ] Implementasi. Uji lulus, commit.
 
-### Tugas 5: Petunjuk dan uji nyata di server
+### Task 5: Petunjuk dan uji nyata di server
 **Files:** ubah `DEPLOY.md` (bagian 13).
 - [ ] Tambahkan cara uji nyata yang dijalankan pemilik di server. Pilih satu foto yang sudah `migrated`, lalu pindahkan filenya sementara (`mv` ke `/tmp`, jangan dihapus). Buka berkasnya di web dan cetak BAP. Foto harus tampil dan ikut tercetak. Setelah itu kembalikan filenya dengan `mv`.
 - [ ] Jalankan semua uji. Hanya kegagalan `uji_dokumen` dan `uji_konteks` yang boleh tersisa. Commit, gabungkan ke `main`, push, lalu catat #22 di `RIWAYAT_FITUR.md` repo mobile.
