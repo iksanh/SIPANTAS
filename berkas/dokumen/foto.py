@@ -13,7 +13,7 @@ import hashlib
 import io
 import os
 import secrets
-from .. import jalur
+from .. import db, jalur
 
 DIR_FOTO = jalur.FOTO
 
@@ -104,8 +104,8 @@ def atur(k, berkas_id, urutan, keterangan):
     `urutan` = id foto sesuai urutan di layar; foto yang tidak ada di situ sudah
     dihapus petugas, jadi baris dan berkas gambarnya ikut dibuang.
     """
-    lama = {r["id"]: r["nama_file"] for r in k.execute(
-        "SELECT id, nama_file FROM foto_lapang WHERE berkas_id=?", (berkas_id,))}
+    lama = {r["id"]: r for r in k.execute(
+        "SELECT id, nama_file, drive_file_id FROM foto_lapang WHERE berkas_id=?", (berkas_id,))}
     tetap = []
     for i, fid in enumerate(urutan):
         if fid in lama and fid not in tetap:
@@ -113,14 +113,17 @@ def atur(k, berkas_id, urutan, keterangan):
             ket = keterangan[i] if i < len(keterangan) else ""
             k.execute("UPDATE foto_lapang SET urut=?, keterangan=? WHERE id=?",
                       (len(tetap) - 1, ket or None, fid))
-    for fid, nama in lama.items():
+    for fid, r in lama.items():
         if fid not in tetap:
             k.execute("DELETE FROM foto_lapang WHERE id=?", (fid,))
-            _buang_berkas(nama)
+            db.antre_buang_drive(k, r["drive_file_id"])
+            _buang_berkas(r["nama_file"])
 
 
 def hapus_semua(k, berkas_id):
     """Buang berkas gambar milik satu berkas - dipanggil sebelum berkasnya dihapus."""
-    for r in k.execute("SELECT nama_file FROM foto_lapang WHERE berkas_id=?", (berkas_id,)):
+    for r in k.execute("SELECT nama_file, drive_file_id FROM foto_lapang WHERE berkas_id=?",
+                       (berkas_id,)).fetchall():
+        db.antre_buang_drive(k, r["drive_file_id"])
         _buang_berkas(r["nama_file"])
     k.execute("DELETE FROM foto_lapang WHERE berkas_id=?", (berkas_id,))

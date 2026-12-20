@@ -297,6 +297,19 @@ CREATE TABLE IF NOT EXISTS foto_hp (
 );
 CREATE INDEX IF NOT EXISTS ix_foto_hp_berkas ON foto_hp(berkas_id);
 CREATE INDEX IF NOT EXISTS ix_foto_hp_dipakai ON foto_hp(dipakai_foto_id);
+-- ---------- foto di Google Drive (berkas/drive_sinkron.py) ----------
+-- Kolom drive_* di foto_lapang dan foto_hp ditambahkan migrasi().
+-- ID folder diingat karena Drive membolehkan dua folder bernama sama.
+CREATE TABLE IF NOT EXISTS drive_folder (
+  jalur TEXT PRIMARY KEY,
+  folder_id TEXT NOT NULL,
+  dibuat INTEGER NOT NULL DEFAULT 0    -- 0: ID baru dipesan, foldernya belum pasti ada
+);
+-- File yang fotonya dihapus di aplikasi, menunggu dipindahkan ke Sampah Drive.
+CREATE TABLE IF NOT EXISTS drive_buang (
+  file_id TEXT PRIMARY KEY,
+  dicatat TEXT NOT NULL
+);
 -- ---------- unggah dokumen (berkas/unggah.py) ----------
 -- Satu baris per file. berkas_id NULL = titipan dari Berkas baru yang belum
 -- disimpan; ditautkan saat Simpan, dibuang setelah 7 hari bila tidak.
@@ -487,6 +500,13 @@ def sisip_bila_belum(tabel, kolom):
     kol = [x.strip() for x in kolom.split(",") if x.strip()]
     return (f"INSERT INTO {tabel} ({','.join(kol)}) "
             f"VALUES ({','.join('?' * len(kol))}) ON CONFLICT DO NOTHING")
+
+
+def antre_buang_drive(k, file_id):
+    """Catat file Drive yang fotonya baru dihapus. Foto yang belum pernah
+    diunggah tidak punya ID, jadi dilewati."""
+    if file_id:
+        k.execute(sisip_bila_belum("drive_buang", "file_id,dicatat"), (file_id, sekarang()))
 
 
 def postgres():
@@ -1157,6 +1177,9 @@ def migrasi(k):
         _tambah_kolom(k, "pihak_badan_hukum", kolom)
     _tambah_kolom(k, "ref_kecamatan", "kode")
     _tambah_kolom(k, "ref_desa", "kode")
+    for tabel in ("foto_lapang", "foto_hp"):
+        for kolom in ("drive_file_id", "drive_status", "drive_md5", "drive_letak", "drive_waktu"):
+            _tambah_kolom(k, tabel, kolom)
     _pindahkan_pejabat_desa(k)
     _lengkapi_referensi(k)
     k.commit()

@@ -340,6 +340,9 @@ def pakai(k, f, berkas_id=None):
 
 
 def hapus(k, f):
+    r = k.execute("SELECT drive_file_id FROM foto_hp WHERE id=?", (f["id"],)).fetchone()
+    if r:
+        db.antre_buang_drive(k, r["drive_file_id"])
     k.execute("DELETE FROM foto_hp WHERE id=?", (f["id"],))
     k.commit()
     _buang(f["nama_file"])
