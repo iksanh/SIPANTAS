@@ -1,0 +1,11 @@
+[Unit]
+Description=Unggah foto SIPANTAS ke Google Drive
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/srv/sipantas
+EnvironmentFile=/etc/sipantas.env
+ExecStart=/srv/sipantas/venv/bin/python -m berkas.perkakas.drive_sinkron --batch-size 200

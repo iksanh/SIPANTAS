@@ -1178,6 +1178,8 @@ def migrasi(k):
     _tambah_kolom(k, "ref_kecamatan", "kode")
     _tambah_kolom(k, "ref_desa", "kode")
     for tabel in ("foto_lapang", "foto_hp"):
+        if not kolom_tabel(k, tabel):
+            continue                    # basis data lama yang belum melewati SKEMA
         for kolom in ("drive_file_id", "drive_status", "drive_md5", "drive_letak", "drive_waktu"):
             _tambah_kolom(k, tabel, kolom)
     _pindahkan_pejabat_desa(k)

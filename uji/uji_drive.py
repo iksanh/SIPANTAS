@@ -13,8 +13,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from berkas import db, drive, drive_sinkron as ds, foto_hp           # noqa: E402
+from berkas import db, drive, drive_sinkron as ds, foto_hp, jalur, konfigurasi  # noqa: E402
 from berkas.dokumen import foto                                      # noqa: E402
+from berkas.perkakas import drive_masuk, drive_sinkron as perintah   # noqa: E402
 from uji import uji_foto_hp                                          # noqa: E402
 
 KOLOM = ("drive_file_id", "drive_status", "drive_md5", "drive_letak", "drive_waktu")
@@ -329,6 +330,142 @@ class Sinkron(DasarDrive):
             h = ds.rencana(k, lapor=lambda *_: None)
         self.assertEqual((h.sisa, h.bita), (1, 5))
         self.assertEqual(lihat(), semula)
+
+
+try:
+    from googleapiclient.http import HttpMockSequence
+except ImportError:
+    HttpMockSequence = None
+
+
+@unittest.skipIf(HttpMockSequence is None, "paket Google belum terpasang")
+class KlienGoogle(unittest.TestCase):
+    def klien(self, *jawaban):
+        self.http = HttpMockSequence([({"status": str(s)}, json.dumps(b)) for s, b in jawaban])
+        return drive.Drive(self.http)
+
+    def galat(self, kode, alasan=""):
+        return kode, {"error": {"code": kode, "message": "x", "errors": [{"reason": alasan}]}}
+
+    def test_galat_diterjemahkan(self):
+        for kode, alasan, kelas in ((404, "notFound", drive.TidakAda), (409, "", drive.SudahAda),
+                                    (401, "authError", drive.Berhenti),
+                                    (403, "storageQuotaExceeded", drive.Berhenti),
+                                    (403, "insufficientFilePermissions", drive.Galat)):
+            with self.subTest(kode=kode, alasan=alasan), self.assertRaises(kelas) as c:
+                self.klien(self.galat(kode, alasan)).info("x")
+            self.assertIs(type(c.exception), kelas)
+
+    def test_jaringan_putus_berarti_berhenti(self):
+        d = self.klien()
+
+        def putus(*_, **__):
+            raise ConnectionResetError
+
+        with mock.patch.object(self.http, "request", putus), \
+                mock.patch("time.sleep"), self.assertRaises(drive.Berhenti):
+            d.info("x")
+
+    def test_unggah_membawa_id_dan_folder(self):
+        self.klien((200, {"id": "F1"})).unggah("F1", "a.jpg", "INDUK", b"isi", "image/jpeg")
+        badan = self.http.request_sequence[0][2]
+        for potong in (b'"id": "F1"', b'"INDUK"', b"isi", b"image/jpeg"):
+            self.assertIn(potong, badan)
+
+    def test_pindah_melepas_folder_lama(self):
+        self.klien((200, {"parents": ["LAMA"]}), (200, {"id": "F"})).pindah("F", "b.jpg", "BARU")
+        alamat = self.http.request_sequence[1][0]
+        self.assertIn("addParents=BARU", alamat)
+        self.assertIn("removeParents=LAMA", alamat)
+
+
+class Perintah(DasarDrive):
+    def setUp(self):
+        super().setUp()
+        for n in drive.SETELAN:
+            self._env(n, "")
+        self.keluar = io.StringIO()
+
+    def _env(self, nama, nilai):
+        p = mock.patch.dict(os.environ, {nama: nilai})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def jalan(self, *arg):
+        with contextlib.redirect_stdout(self.keluar), contextlib.redirect_stderr(self.keluar):
+            return perintah.main(list(arg))
+
+    def test_dry_run_tanpa_setelan(self):
+        self.foto_bap(self.isi_berkas())
+        self.assertEqual(self.jalan("--dry-run"), 0)
+        self.assertIn("1 foto -> Foto/Hak Milik/2026/00123 - 45-2026", self.keluar.getvalue())
+
+    def test_tanpa_setelan_tidak_jalan(self):
+        self.assertEqual(self.jalan(), 1)
+        self.assertIn("DRIVE_", self.keluar.getvalue())
+
+    def test_batch_size_negatif_ditolak(self):
+        with self.assertRaises(SystemExit):
+            self.jalan("--batch-size", "-1")
+
+    def _siap(self):
+        for n in drive.SETELAN:
+            self._env(n, "AKAR" if n == "DRIVE_FOLDER_INDUK" else "rahasia-sekali")
+        p = mock.patch.object(drive, "sambung", return_value=self.d)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_ringkasan(self):
+        self._siap()
+        self.foto_bap(self.isi_berkas())
+        self.assertEqual(self.jalan("--batch-size", "5"), 0)
+        self.assertRegex(self.keluar.getvalue(), r"sukses 1, gagal 0, .*sisa 0, total [\d.]+ GB")
+        self.assertNotIn("rahasia-sekali", self.keluar.getvalue())
+
+    def test_berhenti_melaporkan_sebabnya(self):
+        self._siap()
+        self.foto_bap(self.isi_berkas())
+        with mock.patch.object(self.d, "unggah", side_effect=drive.Berhenti("ruang penuh")):
+            self.assertEqual(self.jalan(), 1)
+        self.assertIn("ruang penuh", self.keluar.getvalue())
+
+    def test_proses_kedua_ditolak(self):
+        self._siap()
+        with perintah.kunci():
+            self.assertEqual(self.jalan(), 1)
+        self.assertEqual(self.jalan(), 0)
+
+    # ------------------------------------------------------------ drive_masuk
+    def _masuk(self, hasil):
+        kred = mock.Mock(client_id="CID", client_secret="SECRET", refresh_token="TOKEN")
+        self.d.email = lambda: "kantor@contoh.id"
+        self.file_rahasia = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        self.addCleanup(os.remove, self.file_rahasia.name)
+        self.file_rahasia.close()
+        with mock.patch.object(drive_masuk, "minta_izin", return_value=kred), \
+                mock.patch.object(drive, "dari_kredensial", return_value=self.d), \
+                contextlib.redirect_stdout(self.keluar):
+            return drive_masuk.main(["--rahasia", self.file_rahasia.name, "--hasil", hasil])
+
+    def test_masuk_menulis_setelan_tanpa_mencetaknya(self):
+        self.d.file["AKAR"]["induk"] = None
+        self.d.file[None] = {"nama": "My Drive", "induk": None, "trashed": False}
+        hasil = os.path.join(self.dir_foto, "drive.env")
+        self.assertEqual(self._masuk(hasil), 0)
+        isi = konfigurasi._baca_env(hasil)
+        self.assertEqual((isi["DRIVE_CLIENT_ID"], isi["DRIVE_REFRESH_TOKEN"]), ("CID", "TOKEN"))
+        self.assertEqual(self.d.file[isi["DRIVE_FOLDER_INDUK"]]["nama"], "SIPANTAS")
+        for rahasia in ("SECRET", "TOKEN"):
+            self.assertNotIn(rahasia, self.keluar.getvalue())
+        self.assertIn("kantor@contoh.id", self.keluar.getvalue())
+        self._masuk(hasil)                     # login ulang memakai folder yang sama
+        self.assertEqual(konfigurasi._baca_env(hasil)["DRIVE_FOLDER_INDUK"],
+                         isi["DRIVE_FOLDER_INDUK"])
+
+    def test_masuk_menolak_menulis_ke_dalam_repo(self):
+        hasil = os.path.join(jalur.AKAR, "drive.env")
+        self.assertEqual(self._masuk(hasil), 1)
+        self.assertFalse(os.path.exists(hasil))
 
 
 if __name__ == "__main__":

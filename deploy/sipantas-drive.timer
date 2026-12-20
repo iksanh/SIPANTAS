@@ -1,0 +1,9 @@
+[Unit]
+Description=Unggah foto SIPANTAS ke Google Drive tiap 10 menit
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=10min
+
+[Install]
+WantedBy=timers.target

@@ -304,3 +304,28 @@ di bagian 2) dan `ubuntu` tetap boleh `sudo systemctl restart` tanpa sandi
 (bawaan AMI Ubuntu).
 
 Uji sekali dari tab **Actions** → **CI/CD** → **Run workflow** di `main`.
+
+## 13. Foto ke Google Drive
+
+Foto tetap masuk ke disk dulu, lalu `sipantas-drive.timer` mengunggahnya tiap 10
+menit. File lokal tidak dihapus. Setelan `DRIVE_*` kosong berarti fitur ini mati.
+
+1. Di laptop, dengan `client_secret.json` di `~/sipantas-rahasia/`:
+   ```bash
+   python -m berkas.perkakas.drive_masuk
+   ```
+2. Salin keempat baris `drive.env` ke `/etc/sipantas.env` lewat `sudo nano`.
+   Jangan mengirimnya lewat chat atau menaruhnya di repo.
+3. Di server:
+   ```bash
+   cd /srv/sipantas
+   sudo systemd-run --pipe --wait --uid=ubuntu -p WorkingDirectory=/srv/sipantas \
+     -p EnvironmentFile=/etc/sipantas.env venv/bin/python -m berkas.perkakas.drive_sinkron --dry-run
+   sudo cp deploy/sipantas-drive.service deploy/sipantas-drive.timer /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl start sipantas-drive && journalctl -u sipantas-drive -n 20   # uji sekali
+   sudo systemctl enable --now sipantas-drive.timer
+   ```
+
+Jangan menyinkronkan basis data laptop dan server ke akun yang sama: fotonya akan
+tercampur di folder yang sama.

@@ -38,6 +38,11 @@ Flask==3.1.2
 # mengembangkan, supaya yang diuji sama dengan yang dipasang.
 waitress==3.0.2
 
+# Opsional: foto ke Google Drive (berkas/drive.py). Baru dimuat bila setelan
+# DRIVE_* terisi. google-auth-oauthlib hanya untuk login sekali di laptop.
+google-api-python-client==2.204.1
+google-auth-oauthlib==1.6.0
+
 # Penggerak PostgreSQL. Hanya perlu bila DB_URL menunjuk postgresql://;
 # tanpa paket ini aplikasi tetap jalan di atas SQLite.
 psycopg[binary]>=3.2.3
