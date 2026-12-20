@@ -293,6 +293,107 @@ class Status(DasarFoto):
             self.assertEqual((j.status_code, j.json), (400, {"galat": "permintaan_salah"}), isi)
 
 
+class Galeri(DasarFoto):
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(self._buang_wilayah)
+        self._buang_wilayah()
+        self.a = self._wilayah("Desa Uji Utara", "Kecamatan Uji Satu")
+        self.b = self._wilayah("Desa Uji Selatan", "Kecamatan Uji Dua")
+        self.satu = self.berkas_lengkap("11/2026", self.a["id"], "30050611.01328", "Ahmad")
+        self.dua = self.berkas_lengkap("22/2026", self.b["id"], "00099", "Maryam")
+        self.kirim(kunci="foto-satu-a", nomor_berkas="11/2026")
+        self.kirim(kunci="foto-satu-b", nomor_berkas="11/2026", diambil="1797690000000")
+        self.kirim(kunci="foto-dua-a", nomor_berkas="22/2026")
+        self.kirim(kunci="foto-lepas-a", nomor_berkas="9123")
+
+    def _wilayah(self, desa, kec):
+        kid = self._sisip("INSERT INTO ref_kecamatan (nama) VALUES (?)", kec)
+        return {"nama": desa, "kec": kec, "id": self._sisip(
+            "INSERT INTO ref_desa (kecamatan_id,nama) VALUES (?,?)", kid, desa)}
+
+    def _buang_wilayah(self):
+        for kueri in ("DELETE FROM foto_hp", "DELETE FROM berkas", "DELETE FROM ref_desa WHERE nama LIKE 'Desa Uji %'",
+                      "DELETE FROM ref_kecamatan WHERE nama LIKE 'Kecamatan Uji %'"):
+            self.sql(kueri)
+
+    def berkas_lengkap(self, nomor, desa_id, nib, pemohon):
+        bid = self.berkas(nomor, self.budi)
+        self.sql("INSERT INTO bidang_tanah (berkas_id,desa_id,nib) VALUES (?,?,?)", bid, desa_id, nib)
+        self.sql("INSERT INTO pihak (berkas_id,peran,nama,urut) VALUES (?,'penerima_hak',?,0)", bid, pemohon)
+        return bid
+
+    def album(self, username="budi", **tanya):
+        """Alamat semua kotak di galeri, sesuai urutannya."""
+        isi = self.web(username).get("/foto-hp", query_string=tanya).get_data(as_text=True)
+        return [x.replace("&amp;", "&") for x in re.findall(r'class="album" href="/foto-hp\?([^"]+)"', isi)]
+
+    def test_satu_kotak_per_berkas_yang_terbaru_di_atas(self):
+        semua = self.album()
+        self.assertEqual(len(semua), 3)
+        self.assertEqual(semua[0], f"berkas={self.satu}")
+        self.assertIn("tampil=belum&q=9123", semua)
+        isi = self.web().get("/foto-hp").get_data(as_text=True)
+        for teks in ("11/2026", "Ahmad", "2 foto", self.a["nama"], self.a["kec"]):
+            self.assertIn(teks, isi)
+
+    def test_dicari_lewat_berkas_pemohon_nib_dan_wilayah(self):
+        for kata, bid in (("11/2026", self.satu), ("maryam", self.dua), ("01328", self.satu),
+                          (self.a["nama"] + " " + self.a["kec"], self.satu), (f"{self.dua:04d}", self.dua)):
+            self.assertEqual(self.album(q=kata), [f"berkas={bid}"], kata)
+        self.assertEqual(self.album(q="9123"), ["tampil=belum&q=9123"])
+        self.assertEqual(self.album(q="tidak ada"), [])
+
+    def test_disaring_kecamatan_dan_desa(self):
+        self.assertEqual(self.album(kec=self.a["kec"]), [f"berkas={self.satu}"])
+        self.assertEqual(self.album(kec=self.b["kec"], desa=self.b["nama"]), [f"berkas={self.dua}"])
+        self.assertEqual(self.album(kec=self.b["kec"], desa=self.a["nama"], q="11"), [])
+
+    def test_halaman_satu_berkas_menyebut_nomor_yang_salah_ketik(self):
+        fid = self.sql("SELECT id FROM foto_hp WHERE kunci='foto-lepas-a'")[0]["id"]
+        c = self.web()
+        alamat = f"/foto-hp?berkas={self.dua}"
+        self.assertNotIn("Diketik di HP", c.get(alamat).get_data(as_text=True))
+        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": "22/2026"})
+        self.assertIn("Diketik di HP: 9123", c.get(alamat).get_data(as_text=True))
+
+    def test_mengikuti_hak_lihat(self):
+        self.assertEqual(self.album("siti"), [])
+        j = self.web("siti").get("/foto-hp").get_data(as_text=True)
+        self.assertNotIn(self.a["nama"], j)
+
+    def test_belum_terhubung_bisa_dicari(self):
+        self.kirim(kunci="foto-lepas-b", nomor_berkas="777", catatan="Patok 100% rusak")
+        c = self.web()
+        isi = c.get("/foto-hp", query_string={"tampil": "belum", "q": "100%"}).get_data(as_text=True)
+        self.assertIn("<b>777</b>", isi)
+        self.assertNotIn("<b>9123</b>", isi)
+
+    def test_gambar_kecil_dibuat_sekali_dan_ikut_terhapus(self):
+        isi = jpeg((1600, 1200))
+        fid = self.kirim(kunci="foto-besar-1", nomor_berkas="55", gambar=isi).json["id"]
+        c = self.web()
+        for _ in range(2):
+            with c.get(f"/foto-hp/{fid}/gambar?kecil=1") as j:
+                self.assertEqual((j.status_code, j.mimetype), (200, "image/jpeg"))
+                with Image.open(io.BytesIO(j.get_data())) as g:
+                    self.assertEqual(g.size, (foto_hp.SISI_KECIL, foto_hp.SISI_KECIL * 3 // 4))
+        self.assertEqual(len(os.listdir(os.path.join(foto_hp.DIR, "kecil"))), 1)
+        with c.get(f"/foto-hp/{fid}/gambar") as j:
+            self.assertEqual(j.get_data(), isi)
+        self.assertEqual(self.web("siti").get(f"/foto-hp/{fid}/gambar?kecil=1").status_code, 404)
+        c.post(f"/foto-hp/{fid}/hapus")
+        self.assertEqual(os.listdir(os.path.join(foto_hp.DIR, "kecil")), [])
+
+    def test_foto_rusak_tetap_dijawab_gambar_aslinya(self):
+        fid = self.kirim(kunci="foto-rusak-1", nomor_berkas="66").json["id"]
+        nama = self.sql("SELECT nama_file FROM foto_hp WHERE id=?", fid)[0]["nama_file"]
+        with open(foto_hp.jalur(nama), "wb") as fh:
+            fh.write(b"bukan gambar")
+        with self.web().get(f"/foto-hp/{fid}/gambar?kecil=1") as j:
+            self.assertEqual((j.status_code, j.get_data()), (200, b"bukan gambar"))
+
+
 class Halaman(DasarFoto):
     def test_daftar_hanya_milik_sendiri_kecuali_admin(self):
         self.kirim(nomor_berkas="SALAH-KETIK")
@@ -306,30 +407,32 @@ class Halaman(DasarFoto):
         self.kirim(kunci="kunci-kedua-0001", nomor_berkas="SALAH", catatan="BELUM-COCOK")
         c = self.web()
         isi = c.get("/foto-hp").get_data(as_text=True)
-        self.assertIn("SUDAH-COCOK", isi)
-        self.assertIn("BELUM-COCOK", isi)
-        self.assertIn(f'href="/berkas/{bid}#p-foto"', isi)
-        saring = c.get("/foto-hp?tampil=belum").get_data(as_text=True)
-        self.assertNotIn("SUDAH-COCOK", saring)
-        self.assertIn("BELUM-COCOK", saring)
-        self.assertNotIn("SUDAH-COCOK", self.web("siti").get("/foto-hp").get_data(as_text=True))
+        self.assertIn(f'href="/foto-hp?berkas={bid}"', isi)
+        self.assertIn('href="/foto-hp?tampil=belum&amp;q=SALAH"', isi)
+        belum = c.get("/foto-hp?tampil=belum").get_data(as_text=True)
+        self.assertNotIn("SUDAH-COCOK", belum)
+        self.assertIn("BELUM-COCOK", belum)
+        self.assertNotIn(f"berkas={bid}", self.web("siti").get("/foto-hp").get_data(as_text=True))
 
     def test_halaman_berikutnya_tetap_tersaring(self):
         for i in range(3):
-            self.kirim(kunci=f"kunci-halaman-{i}", nomor_berkas="SALAH")
-        with mock.patch.object(foto_hp, "PER_HALAMAN", 2):
+            self.kirim(kunci=f"kunci-halaman-{i}", nomor_berkas=f"SALAH {i}")
+        with mock.patch.object(foto_hp, "PER_HALAMAN", 2), mock.patch.object(foto_hp, "PER_GALERI", 2):
             c = self.web()
-            self.assertIn('href="/foto-hp?hal=2"', c.get("/foto-hp").get_data(as_text=True))
+            self.assertIn('href="/foto-hp?q=salah&amp;hal=2"',
+                          c.get("/foto-hp?q=salah").get_data(as_text=True))
             self.assertIn('href="/foto-hp?tampil=belum&amp;hal=2"',
                           c.get("/foto-hp?tampil=belum").get_data(as_text=True))
             # Halaman di luar batas, misalnya setelah foto terakhirnya dihapus
-            self.assertIn("SALAH", c.get("/foto-hp?hal=9").get_data(as_text=True))
+            for alamat in ("/foto-hp?hal=9", "/foto-hp?tampil=belum&hal=9"):
+                self.assertIn("SALAH", c.get(alamat).get_data(as_text=True))
 
     def test_isian_dari_hp_tidak_menjadi_html(self):
         self.kirim(nomor_berkas="<script>x</script>", catatan="<img src=x>")
-        isi = self.web().get("/foto-hp").get_data(as_text=True)
-        self.assertNotIn("<script>x", isi)
-        self.assertNotIn("<img src=x>", isi)
+        for alamat in ("/foto-hp", "/foto-hp?tampil=belum", '/foto-hp?q="><script>x</script>'):
+            isi = self.web().get(alamat).get_data(as_text=True)
+            self.assertNotIn("<script>x", isi)
+            self.assertNotIn("<img src=x>", isi)
 
     def test_gambar_mengikuti_hak_lihat(self):
         fid = self.kirim().json["id"]
@@ -343,7 +446,8 @@ class Halaman(DasarFoto):
         c = self.web()
 
         def alamat():
-            return re.search(r'<img src="(/foto-hp/[^"]+)"', c.get("/foto-hp").get_data(as_text=True)).group(1)
+            isi = c.get("/foto-hp?tampil=belum").get_data(as_text=True)
+            return re.search(r'<a href="(/foto-hp/\d+/gambar[^"]*)"', isi).group(1)
         fid = self.kirim(gambar=jpeg((40, 30))).json["id"]
         lama = alamat()
         c.post(f"/foto-hp/{fid}/hapus")

@@ -465,6 +465,22 @@ tr.tak-ada td{text-align:center;color:var(--tinta3);padding:2rem 1rem}
 .bar{display:flex;gap:.6rem;flex-wrap:wrap;align-items:end;margin-bottom:.9rem}
 .bar .tumbuh{flex:1;min-width:13rem}
 
+/* ------------------------------------------------ galeri foto dari HP */
+.galeri{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(14rem,45%),1fr));gap:.9rem}
+.album,.galeri .foto-baris{background:var(--papan);border:1px solid var(--garis);border-radius:var(--r-l);
+  box-shadow:var(--bayang1);overflow:hidden}
+.album{display:flex;flex-direction:column;color:var(--tinta);text-decoration:none;
+  transition:border-color .12s,box-shadow .12s}
+.album:hover{color:var(--tinta);border-color:var(--aksen);box-shadow:var(--bayang2)}
+.album img,.galeri .foto-baris img{display:block;width:100%;height:11rem;object-fit:cover;
+  background:var(--papan2);border:0;border-radius:0}
+.album-isi{display:flex;flex-direction:column;align-items:flex-start;gap:.15rem;padding:.65rem .75rem .75rem;
+  font-size:.86rem;min-width:0;overflow-wrap:anywhere}
+.album-isi b{font-size:.98rem}
+.album-isi .petunjuk{margin:.1rem 0 0}
+.galeri .foto-baris{grid-template-columns:1fr;align-content:start;gap:0;margin:0!important}
+.galeri .foto-baris>div{padding:.65rem .75rem .75rem;min-width:0;overflow-wrap:anywhere}
+
 /* ------------------------------------------------ saringan daftar berkas */
 .saringan{background:var(--papan);border:1px solid var(--garis);border-radius:var(--r-l);
   box-shadow:var(--bayang1);padding:.85rem .95rem;margin-bottom:.75rem;display:grid;gap:.75rem;

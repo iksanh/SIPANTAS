@@ -19,6 +19,8 @@ DIR = os.path.join(letak.FOTO, "hp")
 MAKS_KIRIMAN = 15 * 1024 * 1024
 MAKS_PIKSEL = 60_000_000
 PER_HALAMAN = 50
+PER_GALERI = 24
+SISI_KECIL = 480                # piksel sisi terpanjang gambar di galeri
 MAKS_HASIL_CARI = 20
 # Waktu memotret dicatat menurut jam kantor, apa pun zona waktu servernya.
 WITA = dt.timezone(dt.timedelta(hours=8))
@@ -30,6 +32,31 @@ KOLOM = ("SELECT f.*, p.nama AS pemotret, b.nomor_berkas AS berkas_nomor, "
 
 def jalur(nama_file):
     return os.path.join(DIR, os.path.basename(nama_file or ""))
+
+
+def _jalur_kecil(nama_file):
+    return os.path.join(DIR, "kecil", os.path.basename(nama_file or ""))
+
+
+def gambar_kecil(nama_file):
+    """Jalur gambar kecil untuk galeri, dibuat saat pertama kali dibuka.
+    Foto aslinya yang dipakai kalau pengecilannya gagal."""
+    asli, kecil = jalur(nama_file), _jalur_kecil(nama_file)
+    if os.path.isfile(kecil) or foto.Image is None or not os.path.isfile(asli):
+        return kecil if os.path.isfile(kecil) else asli
+    # Ditulis ke nama sementara dulu: dua permintaan bisa datang berbarengan
+    sementara = f"{kecil}.{secrets.token_hex(4)}"
+    try:
+        os.makedirs(os.path.dirname(kecil), exist_ok=True)
+        with foto.Image.open(asli) as g:
+            g = foto.ImageOps.exif_transpose(g).convert("RGB")
+            g.thumbnail((SISI_KECIL, SISI_KECIL))
+            g.save(sementara, "JPEG", quality=80)
+        os.replace(sementara, kecil)
+        return kecil
+    except Exception:                                              # noqa: BLE001
+        _hapus_file(sementara)
+        return asli
 
 
 def jpeg_utuh(isi):
@@ -165,8 +192,13 @@ def status(k, kunci):
 
 
 def _buang(nama):
+    _hapus_file(jalur(nama))
+    _hapus_file(_jalur_kecil(nama))
+
+
+def _hapus_file(letak_file):
     try:
-        os.remove(jalur(nama))
+        os.remove(letak_file)
     except OSError:
         pass
 
@@ -190,23 +222,67 @@ def boleh_ubah_berkas(pengguna, f):
     return f["berkas_id"] is not None and izin.boleh_ubah(pengguna, f["berkas_pemilik"])
 
 
-def daftar(k, pengguna, hal=1, hanya_belum=False):
-    """(foto, halaman, jumlah seluruhnya) — yang terbaru dipotret di atas.
+def _iris(baris, hal, per):
+    """(isi halaman, nomor halaman yang dipakai, halaman terakhir)."""
+    akhir = max(1, -(-len(baris) // per))
+    hal = max(1, min(hal, akhir))
+    return baris[(hal - 1) * per:hal * per], hal, akhir
+
+
+def _cocok_kata(cari, *isi):
+    """Semua kata harus ada, jadi "ahmad tapa" menemukan Ahmad di Tapa."""
+    teks = " ".join(str(x or "") for x in isi).lower()
+    return all(x in teks for x in cari.lower().split())
+
+
+def belum_terhubung(k, pengguna, cari="", hal=1):
+    """(foto, halaman, halaman terakhir, jumlah) — yang terbaru dipotret di atas.
     Petugas melihat kirimannya sendiri, admin melihat semuanya."""
-    syarat, nilai = "WHERE 1=1", ()
-    if hanya_belum:
-        syarat += " AND f.berkas_id IS NULL"
-    if not izin.admin(pengguna):
-        syarat, nilai = syarat + " AND f.pengguna_id=?", (pengguna["id"],)
-    total = k.execute("SELECT COUNT(*) FROM foto_hp f " + syarat, nilai).fetchone()[0]
-    hal = max(1, min(hal, halaman_akhir(total)))
-    baris = k.execute(KOLOM + syarat + " ORDER BY f.diambil DESC, f.id DESC LIMIT ? OFFSET ?",
-                      nilai + (PER_HALAMAN, (hal - 1) * PER_HALAMAN))
-    return [dict(r) for r in baris], hal, total
+    baris = [dict(r) for r in k.execute(
+        KOLOM + "WHERE f.berkas_id IS NULL ORDER BY f.diambil DESC, f.id DESC") if milik(pengguna, r)]
+    baris = [f for f in baris if _cocok_kata(cari, f["nomor_berkas"], f["catatan"], f["pemotret"])]
+    return _iris(baris, hal, PER_HALAMAN) + (len(baris),)
 
 
-def halaman_akhir(total):
-    return max(1, -(-total // PER_HALAMAN))
+def galeri(k, pengguna):
+    """Satu album per berkas yang boleh dilihat, yang fotonya terbaru di atas.
+    Foto yang belum terhubung dikumpulkan per nomor yang diketik di HP."""
+    album = {}
+    for f in k.execute(
+            "SELECT f.id, f.pengguna_id, f.berkas_id, f.nomor_berkas, f.diambil, f.nama_file, "
+            "b.nomor_berkas AS berkas_nomor, b.dibuat_oleh AS berkas_pemilik, t.nib, "
+            "d.nama AS desa, c.nama AS kecamatan FROM foto_hp f "
+            "LEFT JOIN berkas b ON b.id=f.berkas_id LEFT JOIN bidang_tanah t ON t.berkas_id=b.id "
+            "LEFT JOIN ref_desa d ON d.id=t.desa_id LEFT JOIN ref_kecamatan c ON c.id=d.kecamatan_id "
+            "ORDER BY f.diambil DESC, f.id DESC"):
+        if f["berkas_id"] is None:
+            kunci, boleh = _sama(f["nomor_berkas"]), milik(pengguna, f)
+        else:
+            kunci, boleh = f["berkas_id"], izin.boleh_lihat(pengguna, f["berkas_pemilik"])
+        if not boleh:
+            continue
+        if kunci not in album:
+            nomor = f["nomor_berkas"] if f["berkas_id"] is None else (
+                (f["berkas_nomor"] or "").strip() or f"#{f['berkas_id']:04d}")
+            album[kunci] = {"berkas_id": f["berkas_id"], "nomor": nomor, "nib": f["nib"],
+                            "desa": f["desa"], "kecamatan": f["kecamatan"], "pemohon": None,
+                            "sampul": dict(f), "jumlah": 0}
+        album[kunci]["jumlah"] += 1
+    for r in k.execute("SELECT berkas_id, nama FROM pihak WHERE peran IN ('penerima_hak','pemohon') "
+                       "AND berkas_id IN (SELECT berkas_id FROM foto_hp) ORDER BY urut, id"):
+        a = album.get(r["berkas_id"])
+        if a and a["pemohon"] is None:
+            a["pemohon"] = r["nama"]
+    return list(album.values())
+
+
+def saring_galeri(album, cari="", kecamatan="", desa="", hal=1):
+    """(album, halaman, halaman terakhir, jumlah) yang cocok dengan saringannya."""
+    baris = [a for a in album
+             if (not kecamatan or a["kecamatan"] == kecamatan) and (not desa or a["desa"] == desa)
+             and _cocok_kata(cari, a["nomor"], a["nib"], a["pemohon"], a["desa"], a["kecamatan"],
+                             f"{a['berkas_id']:04d}" if a["berkas_id"] else "")]
+    return _iris(baris, hal, PER_GALERI) + (len(baris),)
 
 
 def milik_berkas(k, berkas_id):
