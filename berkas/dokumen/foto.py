@@ -39,7 +39,10 @@ def versi(nama_file):
 
 
 def ada(f):
-    """Baris foto_lapang yang berkas gambarnya masih ada di disk."""
+    """Baris foto_lapang yang bisa ditampilkan: gambarnya masih di disk, atau sudah
+    terverifikasi di Google Drive. Aturannya sama dengan drive_foto.ada()."""
+    if f.get("drive_status") == "migrated" and f.get("drive_file_id"):
+        return True
     return bool(f.get("nama_file")) and os.path.isfile(jalur(f["nama_file"]))
 
 

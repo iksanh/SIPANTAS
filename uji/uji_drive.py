@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from berkas import db, drive, drive_periksa as dp, drive_sinkron as ds  # noqa: E402
+from berkas import db, drive, drive_foto, drive_periksa as dp, drive_sinkron as ds  # noqa: E402
 from berkas import foto_hp, jalur, konfigurasi                          # noqa: E402
 from berkas.dokumen import foto                                      # noqa: E402
 from berkas.perkakas import drive_masuk, drive_sinkron as perintah   # noqa: E402
@@ -73,6 +73,11 @@ class DriveTiruan:
         if fid not in self.file:
             raise drive.TidakAda(fid)
         self.file[fid]["trashed"] = True
+
+    def unduh(self, fid):
+        if "isi" not in self.file.get(fid, {}):
+            raise drive.TidakAda(fid)
+        return self.file[fid]["isi"]
 
     def daftar(self):
         return [{"id": i, "nama": f["nama"], "induk": f["induk"], "folder": "isi" not in f,
@@ -451,6 +456,90 @@ class Periksa(DasarDrive):
         semula, file = lihat(), {i: dict(f) for i, f in self.d.file.items()}
         self.periksa()
         self.assertEqual((lihat(), self.d.file), (semula, file))
+
+
+class BacaFoto(DasarDrive):
+    def setUp(self):
+        super().setUp()
+        self.drive_asli = drive_foto._drive
+        p = mock.patch.object(drive_foto, "_drive", return_value=self.d)
+        p.start()
+        self.addCleanup(p.stop)
+        drive_foto._rehat_sampai = 0
+        self.bid = self.isi_berkas()
+
+    def terunggah(self, isi=b"asli", hapus_lokal=True, hp=False):
+        tabel = "foto_hp" if hp else "foto_lapang"
+        fid = self.foto_dari_hp(self.bid, isi=isi) if hp else self.foto_bap(self.bid, isi)
+        self.sinkron()
+        r = self.baris_foto(fid, tabel)
+        if hapus_lokal:
+            os.remove(ds.TABEL[tabel](r["nama_file"]))
+        return r
+
+    def test_lokal_didahulukan(self):
+        r = self.terunggah(hapus_lokal=False)
+        with mock.patch.object(self.d, "unduh", side_effect=AssertionError("Drive dipanggil")):
+            self.assertEqual(drive_foto.isi("foto_lapang", r), b"asli")
+
+    def test_lokal_hilang_diambil_dari_drive(self):
+        for hp in (False, True):
+            with self.subTest(hp=hp):
+                r = self.terunggah(isi=b"isi %d" % hp, hp=hp)
+                tabel = "foto_hp" if hp else "foto_lapang"
+                self.assertTrue(drive_foto.ada(tabel, r))
+                self.assertEqual(drive_foto.isi(tabel, r), b"isi %d" % hp)
+
+    def test_belum_migrated_tidak_ada(self):
+        r = self.baris_foto(self.foto_bap(self.bid))
+        os.remove(foto.jalur(r["nama_file"]))
+        self.assertFalse(drive_foto.ada("foto_lapang", r))
+        with self.assertRaises(drive_foto.TidakTersedia):
+            drive_foto.isi("foto_lapang", r)
+
+    def test_md5_beda_ditolak(self):
+        r = self.terunggah()
+        self.d.file[r["drive_file_id"]]["isi"] = b"lain"
+        with self.assertRaises(drive_foto.TidakTersedia):
+            drive_foto.isi("foto_lapang", r)
+
+    def test_hilang_dari_drive_tidak_tersedia(self):
+        r = self.terunggah()
+        del self.d.file[r["drive_file_id"]]
+        with self.assertRaises(drive_foto.TidakTersedia):
+            drive_foto.isi("foto_lapang", r)
+
+    def test_google_mati_rehat_60_detik(self):
+        r = self.terunggah()
+        jam = [1000.0]
+        with mock.patch.object(drive_foto.time, "monotonic", lambda: jam[0]):
+            with mock.patch.object(self.d, "unduh", side_effect=drive.Berhenti("putus")) as u:
+                for _ in range(2):
+                    with self.assertRaises(drive_foto.TidakTersedia):
+                        drive_foto.isi("foto_lapang", r)
+                self.assertEqual(u.call_count, 1)
+                jam[0] += 61
+                with self.assertRaises(drive_foto.TidakTersedia):
+                    drive_foto.isi("foto_lapang", r)
+                self.assertEqual(u.call_count, 2)
+            jam[0] += 61
+            self.assertEqual(drive_foto.isi("foto_lapang", r), b"asli")
+
+    def test_setelan_kosong_tidak_tersedia(self):
+        r = self.terunggah()
+        with mock.patch.object(drive_foto, "_drive", self.drive_asli), \
+                mock.patch.dict(os.environ, {n: "" for n in drive.SETELAN}), \
+                self.assertRaises(drive_foto.TidakTersedia) as c:
+            drive_foto.isi("foto_lapang", r)
+        self.assertIn("setelan", str(c.exception))
+
+    def test_foto_ada_mengikuti_aturan_yang_sama(self):
+        lokal = self.baris_foto(self.foto_bap(self.bid))
+        hilang = self.baris_foto(self.foto_bap(self.bid))
+        os.remove(foto.jalur(hilang["nama_file"]))
+        drive_saja = self.terunggah()
+        for r, harap in ((lokal, True), (hilang, False), (drive_saja, True)):
+            self.assertEqual((foto.ada(r), drive_foto.ada("foto_lapang", r)), (harap, harap))
 
 
 try:
