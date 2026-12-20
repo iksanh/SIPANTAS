@@ -92,6 +92,11 @@ def _sama(nomor):
     return re.sub(r"\s+", "", nomor or "").casefold()
 
 
+def sebutan(berkas_id, nomor):
+    """Nomor berkas seperti yang tampil di HP; #0012 bila belum bernomor."""
+    return (nomor or "").strip() or f"#{berkas_id:04d}"
+
+
 def berkas_yang_boleh_diubah(k, pengguna):
     """Berkas tujuan yang sah bagi pengguna ini — aturannya izin.boleh_ubah."""
     return [r for r in k.execute("SELECT id, nomor_berkas, dibuat_oleh FROM berkas ORDER BY id DESC")
@@ -141,7 +146,7 @@ def cari(k, pengguna, kata):
     for r in cocok:
         p = k.execute("SELECT nama FROM pihak WHERE berkas_id=? AND peran IN "
                       "('penerima_hak','pemohon') ORDER BY urut, id LIMIT 1", (r["id"],)).fetchone()
-        hasil.append({"id": r["id"], "nomor_berkas": (r["nomor_berkas"] or "").strip() or f"#{r['id']:04d}",
+        hasil.append({"id": r["id"], "nomor_berkas": sebutan(r["id"], r["nomor_berkas"]),
                       "nib": r["nib"], "desa": r["desa"], "desa_jenis": r["desa_jenis"],
                       "kecamatan": r["kecamatan"], "pemohon": p["nama"] if p else None})
     return hasil
@@ -154,8 +159,10 @@ def simpan(k, pengguna, data, isi):
     lama = k.execute("SELECT * FROM foto_hp WHERE kunci=?", (data["kunci"],)).fetchone()
     if lama:
         return dict(lama)
-    # Berkas yang dipilih di HP didahulukan: nomornya bisa saja kembar.
-    cocok = [r["id"] for r in berkas_yang_boleh_diubah(k, pengguna) if r["id"] == data["berkas_id"]]
+    # Berkas yang dipilih di HP didahulukan: nomornya bisa saja kembar. Nomornya
+    # tetap harus sama, karena id berkas yang dihapus bisa dipakai berkas baru.
+    cocok = [r["id"] for r in berkas_yang_boleh_diubah(k, pengguna) if r["id"] == data["berkas_id"]
+             and _sama(sebutan(r["id"], r["nomor_berkas"])) == _sama(data["nomor_berkas"])]
     cocok = cocok or cocokkan(k, pengguna, data["nomor_berkas"])
     os.makedirs(DIR, exist_ok=True)
     nama = f"{secrets.token_hex(16)}.jpg"
@@ -265,7 +272,7 @@ def galeri(k, pengguna):
             continue
         if kunci not in album:
             nomor = f["nomor_berkas"] if f["berkas_id"] is None else (
-                (f["berkas_nomor"] or "").strip() or f"#{f['berkas_id']:04d}")
+                sebutan(f["berkas_id"], f["berkas_nomor"]))
             album[kunci] = {"berkas_id": f["berkas_id"], "nomor": nomor, "nib": f["nib"],
                             "desa": f["desa"], "kecamatan": f["kecamatan"], "pemohon": None,
                             "foto": []}

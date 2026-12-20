@@ -189,6 +189,28 @@ class Hubungan(DasarFoto):
         j = self.kirim(nomor_berkas="9/2026", berkas_id=str(lain))
         self.assertEqual((j.status_code, j.json["terhubung"]), (200, False))
 
+    def test_nomor_urut_berkas_terhapus_yang_dipakai_lagi_tidak_menyesatkan(self):
+        """SQLite memakai ulang id berkas terakhir yang dihapus. Foto yang masih
+        membawa id lama tidak boleh masuk ke berkas baru yang kebetulan mewarisinya."""
+        lama = self.berkas("10/2026", self.budi)
+        self.sql("DELETE FROM berkas WHERE id=?", lama)
+        if not db.postgres():
+            self.assertEqual(self.berkas("20/2026", self.budi), lama)
+        j = self.kirim(nomor_berkas="10/2026", berkas_id=str(lama))
+        self.assertEqual((j.status_code, j.json["terhubung"]), (200, False))
+        # Berkasnya dibuat ulang dengan nomor yang sama: ikut nomornya, bukan id lamanya
+        baru = self.berkas("10/2026", self.budi)
+        self.kirim(kunci="kunci-buat-ulang", nomor_berkas="10/2026", berkas_id=str(lama))
+        self.assertEqual([b["berkas_id"] for b in self.baris()], [None, baru])
+
+    def test_berkas_pilihan_tanpa_nomor(self):
+        """HP mengirim "#0012" untuk berkas yang belum bernomor, persis seperti
+        jawaban pencariannya."""
+        bid = self.berkas(None, self.budi)
+        self.assertTrue(self.kirim(nomor_berkas=f"#{bid:04d}", berkas_id=str(bid)).json["terhubung"])
+        self.assertFalse(self.kirim(kunci="kunci-nomor-lain", nomor_berkas="77/2026",
+                                    berkas_id=str(bid)).json["terhubung"])
+
     def test_berkas_id_bukan_angka_ditolak(self):
         self.assertEqual(self.kirim(berkas_id="abc").status_code, 400)
 
