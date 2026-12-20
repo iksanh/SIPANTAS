@@ -70,7 +70,7 @@ def kandidat(k):
     for tabel, khusus in (("foto_lapang", "NULL AS nomor_hp, NULL AS diambil"),
                           ("foto_hp", "f.nomor_berkas AS nomor_hp, f.diambil")):
         for r in k.execute(
-                f"SELECT f.id, f.berkas_id, f.nama_file, f.drive_file_id, f.drive_status, "
+                f"SELECT f.id, f.berkas_id, f.nama_file, f.drive_file_id, f.drive_status, f.drive_md5, "
                 f"f.drive_letak, f.drive_waktu, {khusus}, b.nomor_berkas, b.tanggal_permohonan, "
                 f"b.dibuat, h.nama AS jenis_hak, t.nib FROM {tabel} f "
                 "LEFT JOIN berkas b ON b.id=f.berkas_id "

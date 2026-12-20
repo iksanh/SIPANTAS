@@ -329,3 +329,13 @@ menit. File lokal tidak dihapus. Setelan `DRIVE_*` kosong berarti fitur ini mati
 
 Jangan menyinkronkan basis data laptop dan server ke akun yang sama: fotonya akan
 tercampur di folder yang sama.
+
+Untuk mencocokkan isi disk dengan Drive (hanya membaca, aman kapan saja):
+```bash
+sudo systemd-run --pipe --wait --uid=ubuntu -p WorkingDirectory=/srv/sipantas \
+  -p EnvironmentFile=/etc/sipantas.env venv/bin/python -m berkas.perkakas.drive_periksa
+```
+Setiap foto dicek: file di server ada, sudah terunggah, ada di Drive dan bukan di
+Sampah, MD5-nya sama, dan letaknya sesuai catatan. File di Drive atau di disk yang
+tidak tercatat juga ditampilkan. Baris terakhir `SEMUA COCOK` berarti salinan di
+Drive lengkap dan utuh. Bila timer sedang berjalan, ulangi sesudah timer selesai.

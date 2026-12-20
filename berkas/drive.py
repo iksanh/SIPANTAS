@@ -136,6 +136,23 @@ class Drive:
             ubah = {"addParents": induk, "removeParents": ",".join(x for x in lama if x != induk)}
         self._jalankan(self._f.files().update(fileId=fid, body={"name": nama}, fields="id", **ubah))
 
+    def daftar(self):
+        """Semua file dan folder yang terlihat aplikasi ini, termasuk yang di Sampah.
+        Dengan scope drive.file itu hanya yang dibuat aplikasi ini sendiri."""
+        hasil, halaman = [], None
+        while True:
+            r = self._jalankan(self._f.files().list(
+                spaces="drive", pageSize=1000, pageToken=halaman,
+                fields="nextPageToken,files(id,name,mimeType,md5Checksum,parents,trashed)"))
+            for f in r.get("files", []):
+                hasil.append({"id": f["id"], "nama": f.get("name", ""),
+                              "induk": (f.get("parents") or [None])[0],
+                              "folder": f.get("mimeType") == TIPE_FOLDER,
+                              "trashed": bool(f.get("trashed")), "md5": f.get("md5Checksum")})
+            halaman = r.get("nextPageToken")
+            if not halaman:
+                return hasil
+
     def buang(self, fid):
         """Ke Sampah; Google menghapusnya sendiri sesudah 30 hari."""
         self._jalankan(self._f.files().update(fileId=fid, body={"trashed": True}, fields="id"))

@@ -13,9 +13,11 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from berkas import db, drive, drive_sinkron as ds, foto_hp, jalur, konfigurasi  # noqa: E402
+from berkas import db, drive, drive_periksa as dp, drive_sinkron as ds  # noqa: E402
+from berkas import foto_hp, jalur, konfigurasi                          # noqa: E402
 from berkas.dokumen import foto                                      # noqa: E402
 from berkas.perkakas import drive_masuk, drive_sinkron as perintah   # noqa: E402
+from berkas.perkakas import drive_periksa as perintah_periksa        # noqa: E402
 from uji import uji_foto_hp                                          # noqa: E402
 
 KOLOM = ("drive_file_id", "drive_status", "drive_md5", "drive_letak", "drive_waktu")
@@ -71,6 +73,12 @@ class DriveTiruan:
         if fid not in self.file:
             raise drive.TidakAda(fid)
         self.file[fid]["trashed"] = True
+
+    def daftar(self):
+        return [{"id": i, "nama": f["nama"], "induk": f["induk"], "folder": "isi" not in f,
+                 "trashed": f["trashed"],
+                 "md5": hashlib.md5(f["isi"]).hexdigest() if "isi" in f else None}
+                for i, f in self.file.items()]
 
     # ---- pembantu uji
     def letak(self, fid):
@@ -347,6 +355,104 @@ class Sinkron(DasarDrive):
         self.assertEqual(lihat(), semula)
 
 
+class Periksa(DasarDrive):
+    def periksa(self):
+        with self.koneksi() as k:
+            return dp.periksa(k, self.d, "AKAR")
+
+    def masalah(self, h):
+        return {label.split(" (")[0]: pesan for label, pesan in h.masalah}
+
+    def siapkan(self):
+        bid = self.isi_berkas()
+        a, b = self.foto_bap(bid, b"satu"), self.foto_dari_hp(bid, isi=b"dua")
+        self.sinkron()
+        return a, b
+
+    def test_semua_cocok(self):
+        self.siapkan()
+        h = self.periksa()
+        self.assertEqual((h.total, h.cocok, h.masalah, h.lebih_drive, h.lebih_disk),
+                         (2, 2, [], [], []))
+
+    def test_belum_terunggah(self):
+        a, _ = self.siapkan()
+        b = self.foto_bap(self.isi_berkas(nomor="9/2026"))
+        self.sql("UPDATE foto_lapang SET drive_status='gagal' WHERE id=?", a)
+        h = self.periksa()
+        self.assertEqual(h.cocok, 1)
+        self.assertIn("belum terunggah (status gagal)", self.masalah(h)[f"foto_lapang {a}"])
+        self.assertIn("belum terunggah", self.masalah(h)[f"foto_lapang {b}"][0])
+
+    def test_isi_di_drive_beda(self):
+        a, _ = self.siapkan()
+        self.d.file[self.baris_foto(a)["drive_file_id"]]["isi"] = b"lain"
+        self.assertEqual(self.masalah(self.periksa()),
+                         {f"foto_lapang {a}": ["isi di Drive beda dengan di server"]})
+
+    def test_file_di_server_berubah_sesudah_diunggah(self):
+        a, _ = self.siapkan()
+        with open(foto.jalur(self.baris_foto(a)["nama_file"]), "wb") as fh:
+            fh.write(b"diganti")
+        self.assertEqual(self.masalah(self.periksa()),
+                         {f"foto_lapang {a}": ["isi di Drive beda dengan di server"]})
+
+    def test_folder_di_sampah(self):
+        self.siapkan()
+        self.d.buang(next(i for i, f in self.d.file.items() if f["nama"] == "2026"))
+        h = self.periksa()
+        self.assertEqual(h.cocok, 0)
+        self.assertEqual({tuple(p) for p in self.masalah(h).values()}, {("ada di Sampah Drive",)})
+
+    def test_hilang_dari_drive(self):
+        _, b = self.siapkan()
+        del self.d.file[self.baris_foto(b, "foto_hp")["drive_file_id"]]
+        self.assertEqual(self.masalah(self.periksa()),
+                         {f"foto_hp {b}": ["tidak ada di Drive"]})
+
+    def test_letak_beda(self):
+        a, _ = self.siapkan()
+        self.d.file[self.baris_foto(a)["drive_file_id"]]["nama"] = "diganti.jpg"
+        pesan = self.masalah(self.periksa())[f"foto_lapang {a}"]
+        self.assertEqual(len(pesan), 1)
+        self.assertIn("diganti.jpg", pesan[0])
+
+    def test_file_lokal_hilang_tetap_dicocokkan_dengan_catatan(self):
+        a, _ = self.siapkan()
+        os.remove(foto.jalur(self.baris_foto(a)["nama_file"]))
+        self.assertEqual(self.masalah(self.periksa()),
+                         {f"foto_lapang {a}": ["file di server tidak ada"]})
+        self.d.file[self.baris_foto(a)["drive_file_id"]]["isi"] = b"lain"
+        self.assertEqual(self.masalah(self.periksa())[f"foto_lapang {a}"],
+                         ["file di server tidak ada", "isi di Drive beda dengan catatan unggahan"])
+
+    def test_file_tanpa_pasangan(self):
+        a, _ = self.siapkan()
+        folder = self.d.file[self.baris_foto(a)["drive_file_id"]]["induk"]
+        self.d.unggah("SISA", "kembar.jpg", folder, b"x", "image/jpeg")
+        self.d.unggah("ANTRE", "dihapus.jpg", folder, b"y", "image/jpeg")
+        self.d.unggah("BUANG", "dibuang.jpg", folder, b"z", "image/jpeg")
+        self.d.buang("BUANG")
+        self.sql("INSERT INTO drive_buang (file_id,dicatat) VALUES ('ANTRE','2026')")
+        with open(os.path.join(foto.DIR_FOTO, "yatim.jpg"), "wb") as fh:
+            fh.write(b"y")
+        os.makedirs(os.path.join(foto_hp.DIR, "kecil"), exist_ok=True)
+        with open(os.path.join(foto_hp.DIR, "kecil", "abc.jpg"), "wb") as fh:
+            fh.write(b"k")
+        h = self.periksa()
+        self.assertEqual(h.cocok, 2)
+        self.assertEqual(h.lebih_drive, ["Foto/Hak Milik/2026/00123 - 45-2026/kembar.jpg"])
+        self.assertEqual(h.lebih_disk, [os.path.join(foto.DIR_FOTO, "yatim.jpg")])
+
+    def test_tidak_mengubah_apa_pun(self):
+        self.siapkan()
+        lihat = lambda: [self.sql(f"SELECT * FROM {t}") for t in      # noqa: E731
+                         ("foto_lapang", "foto_hp", "drive_folder", "drive_buang")]
+        semula, file = lihat(), {i: dict(f) for i, f in self.d.file.items()}
+        self.periksa()
+        self.assertEqual((lihat(), self.d.file), (semula, file))
+
+
 try:
     from googleapiclient.http import HttpMockSequence
 except ImportError:
@@ -386,6 +492,20 @@ class KlienGoogle(unittest.TestCase):
         badan = self.http.request_sequence[0][2]
         for potong in (b'"id": "F1"', b'"INDUK"', b"isi", b"image/jpeg"):
             self.assertIn(potong, badan)
+
+    def test_daftar_membaca_semua_halaman(self):
+        hasil = self.klien(
+            (200, {"nextPageToken": "H2", "files": [
+                {"id": "D", "name": "Foto", "mimeType": drive.TIPE_FOLDER, "parents": ["AKAR"]}]}),
+            (200, {"files": [{"id": "F", "name": "a.jpg", "mimeType": "image/jpeg",
+                              "md5Checksum": "abc", "parents": ["D"], "trashed": True}]}),
+        ).daftar()
+        self.assertEqual(hasil, [
+            {"id": "D", "nama": "Foto", "induk": "AKAR", "folder": True, "trashed": False,
+             "md5": None},
+            {"id": "F", "nama": "a.jpg", "induk": "D", "folder": False, "trashed": True,
+             "md5": "abc"}])
+        self.assertIn("pageToken=H2", self.http.request_sequence[1][0])
 
     def test_pindah_melepas_folder_lama(self):
         self.klien((200, {"parents": ["LAMA"]}), (200, {"id": "F"})).pindah("F", "b.jpg", "BARU")
@@ -449,6 +569,33 @@ class Perintah(DasarDrive):
         with perintah.kunci():
             self.assertEqual(self.jalan(), 1)
         self.assertEqual(self.jalan(), 0)
+
+    # ------------------------------------------------------------ drive_periksa
+    def periksa(self, *arg):
+        with contextlib.redirect_stdout(self.keluar), contextlib.redirect_stderr(self.keluar):
+            return perintah_periksa.main(list(arg))
+
+    def test_periksa_tanpa_setelan_tidak_jalan(self):
+        self.assertEqual(self.periksa(), 1)
+        self.assertIn("DRIVE_", self.keluar.getvalue())
+
+    def test_periksa_melaporkan_hasil(self):
+        self._siap()
+        a = self.foto_bap(self.isi_berkas())
+        self.sinkron()
+        self.assertEqual(self.periksa(), 0)
+        self.assertIn("SEMUA COCOK", self.keluar.getvalue())
+        self.sql("UPDATE foto_lapang SET drive_status=NULL WHERE id=?", a)
+        self.keluar = io.StringIO()
+        self.assertEqual(self.periksa(), 1)
+        self.assertIn(f"foto_lapang {a}", self.keluar.getvalue())
+        self.assertNotIn("SEMUA COCOK", self.keluar.getvalue())
+
+    def test_periksa_berhenti_melaporkan_sebabnya(self):
+        self._siap()
+        with mock.patch.object(self.d, "daftar", side_effect=drive.Berhenti("token ditolak")):
+            self.assertEqual(self.periksa(), 1)
+        self.assertIn("token ditolak", self.keluar.getvalue())
 
     # ------------------------------------------------------------ drive_masuk
     def _masuk(self, hasil):
