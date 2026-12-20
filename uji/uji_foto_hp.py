@@ -294,7 +294,9 @@ class Status(DasarFoto):
             self.assertEqual((j.status_code, j.json), (400, {"galat": "permintaan_salah"}), isi)
 
 
-class Galeri(DasarFoto):
+class DasarGaleri(DasarFoto):
+    """Berkas satu (2 foto), dua (1 foto), dan 9123 yang belum terhubung."""
+
     def setUp(self):
         super().setUp()
         self.addCleanup(self._buang_wilayah)
@@ -324,6 +326,8 @@ class Galeri(DasarFoto):
         self.sql("INSERT INTO pihak (berkas_id,peran,nama,urut) VALUES (?,'penerima_hak',?,0)", bid, pemohon)
         return bid
 
+
+class Galeri(DasarGaleri):
     def album(self, username="budi", **tanya):
         """Alamat semua kotak di galeri, sesuai urutannya."""
         isi = self.web(username).get("/foto-hp", query_string=tanya).get_data(as_text=True)
@@ -393,6 +397,86 @@ class Galeri(DasarFoto):
             fh.write(b"bukan gambar")
         with self.web().get(f"/foto-hp/{fid}/gambar?kecil=1") as j:
             self.assertEqual((j.status_code, j.get_data()), (200, b"bukan gambar"))
+
+
+class PilihDiBerkas(DasarGaleri):
+    """Pop-up "Pilih foto dari HP" di tab Foto lapangan."""
+
+    def id_foto(self, kunci):
+        return self.sql("SELECT id FROM foto_hp WHERE kunci=?", kunci)[0]["id"]
+
+    def pilihan(self, username="budi", **tanya):
+        j = self.web(username).get("/foto-hp/pilih", query_string=tanya)
+        self.assertEqual((j.status_code, j.headers.get("X-Potongan")), (200, "1"))
+        isi = j.get_data(as_text=True)
+        return isi, [int(x) for x in re.findall(r'data-foto-hp="(\d+)"', isi)]
+
+    def simpan(self, bid, *foto_hp_id, c=None):
+        c = c or self.web()
+        tersimpan = [str(r["id"]) for r in self.sql(
+            "SELECT id FROM foto_lapang WHERE berkas_id=? ORDER BY urut", bid)]
+        return c.post(f"/berkas/{bid}" if bid else "/berkas/baru", data={
+            "status": "draf", "jenis_kegiatan": "baru", "jenis_hak_dimohon": "HM",
+            "penerima_nama": "Contoh", "foto_ada": "1", "foto_id": tersimpan,
+            "foto_ket": [""] * len(tersimpan), "foto_hp": [str(x) for x in foto_hp_id]})
+
+    def lampiran(self, bid):
+        return self.sql("SELECT * FROM foto_lapang WHERE berkas_id=? ORDER BY urut", bid)
+
+    def test_foto_berkas_ini_paling_atas(self):
+        _, semua = self.pilihan(berkas=self.dua)
+        self.assertEqual(len(semua), 4)
+        self.assertEqual(semua[0], self.id_foto("foto-dua-a"))
+
+    def test_bisa_dicari_dan_disaring_wilayah(self):
+        dua = [self.id_foto("foto-dua-a")]
+        self.assertEqual(self.pilihan(berkas=self.satu, q="maryam")[1], dua)
+        self.assertEqual(self.pilihan(berkas=self.satu, kec=self.b["kec"], desa=self.b["nama"])[1], dua)
+        self.assertEqual(self.pilihan(q="9123")[1], [self.id_foto("foto-lepas-a")])
+        self.assertEqual(self.pilihan("siti")[1], [])
+
+    def test_yang_sudah_dipakai_di_berkas_ini_tidak_bisa_dipilih_lagi(self):
+        fid = self.id_foto("foto-dua-a")
+        self.simpan(self.dua, fid)
+        isi, _ = self.pilihan(berkas=self.dua)
+        self.assertRegex(isi, rf'data-foto-hp="{fid}"[^>]* disabled')
+        self.assertEqual(len(self.lampiran(self.dua)), 1)
+        self.simpan(self.dua, fid)
+        self.assertEqual(len(self.lampiran(self.dua)), 1)
+
+    def test_belum_terhubung_ikut_terhubung_saat_disimpan(self):
+        fid = self.id_foto("foto-lepas-a")
+        j = self.simpan(self.satu, fid, self.id_foto("foto-satu-a"))
+        self.assertIn("2 foto baru", up.unquote(j.headers["Location"]))
+        f = self.sql("SELECT * FROM foto_hp WHERE id=?", fid)[0]
+        lampiran = self.lampiran(self.satu)
+        self.assertEqual((f["berkas_id"], f["dipakai_foto_id"]), (self.satu, lampiran[0]["id"]))
+        self.assertEqual([x["keterangan"] for x in lampiran], ["Patok utara"] * 2)
+
+    def test_foto_berkas_lain_disalin_tanpa_mengubah_asalnya(self):
+        fid = self.id_foto("foto-dua-a")
+        self.simpan(self.satu, fid)
+        self.assertEqual(len(self.lampiran(self.satu)), 1)
+        f = self.sql("SELECT * FROM foto_hp WHERE id=?", fid)[0]
+        self.assertEqual((f["berkas_id"], f["dipakai_foto_id"]), (self.dua, None))
+
+    def test_berkas_baru(self):
+        j = self.simpan(None, self.id_foto("foto-lepas-a"))
+        bid = int(re.search(r"/berkas/(\d+)", j.headers["Location"]).group(1))
+        self.assertEqual(len(self.lampiran(bid)), 1)
+        self.assertEqual(self.sql("SELECT berkas_id FROM foto_hp WHERE kunci='foto-lepas-a'")[0]["berkas_id"], bid)
+
+    def test_foto_orang_lain_tidak_bisa_diambil(self):
+        milik_siti = self.berkas("77/2026", self.siti)
+        j = self.simpan(milik_siti, self.id_foto("foto-lepas-a"), self.id_foto("foto-dua-a"), c=self.web("siti"))
+        self.assertIn("galat=", j.headers["Location"])
+        self.assertEqual(self.sql("SELECT * FROM foto_lapang"), [])
+        self.assertIsNone(self.sql("SELECT berkas_id FROM foto_hp WHERE kunci='foto-lepas-a'")[0]["berkas_id"])
+
+    def test_tombol_di_kartu_foto_lapangan(self):
+        isi = self.web().get(f"/berkas/{self.satu}").get_data(as_text=True)
+        self.assertIn(f'data-pilih-hp="{self.satu}"', isi[isi.index('id="p-foto"'):])
+        self.assertIn('data-pilih-hp=""', self.web().get("/berkas/baru").get_data(as_text=True))
 
 
 class AksiBanyak(DasarFoto):

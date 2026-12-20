@@ -1028,18 +1028,16 @@ def _isi_foto(f):
             f'placeholder="mis. Batas sebelah utara, tampak dari jalan desa"></div></div>')
 
 
-def _kartu_foto_hp(berkas_id, n):
-    """Tautan saja, bukan tombol: menekan tombol di sini akan membuang isian
-    formulir berkas yang belum disimpan."""
-    if not n:
-        return ""
-    return (f'<div class="kartu"><h2>Foto dari HP</h2><div class="badan">'
-            f'<p class="petunjuk" style="margin-top:0"><b>{n} foto</b> dari aplikasi HP terhubung ke '
-            f'berkas ini. Simpan dulu perubahan Anda, lalu pilih foto yang dipakai di BAP.</p>'
-            f'<a class="btn" href="/foto-hp?berkas={berkas_id}">Lihat foto dari HP</a></div></div>')
+def _pilih_foto_hp(berkas_id, n):
+    """Tombol pop-up pilih foto dari HP (app.js pasangPilihHp). Pilihannya baru
+    dipasang saat Simpan, supaya isian berkas yang belum disimpan tidak hilang."""
+    kelola = (f' <a href="/foto-hp?berkas={berkas_id}">Kelola {n} foto dari HP berkas ini</a>' if n else "")
+    return (f'<div class="pilih-hp"><button type="button" class="btn utama" data-pilih-hp="{berkas_id or ""}">'
+            f'Pilih foto dari HP</button>{kelola}'
+            f'<div class="foto-pilihan" data-hp-dipilih></div></div>')
 
 
-def _panel_foto(d):
+def _panel_foto(d, pilih_hp=""):
     ada = [f for f in d["foto"] if f.get("ada")]
     n, minimal = len(ada), foto_lapang.MINIMAL
     if n >= minimal:
@@ -1058,6 +1056,7 @@ perubahannya berlaku setelah <b>Simpan</b>.</p>
 <input type="hidden" name="foto_ada" value="1">
 <div class="baris-dinamis" data-dinamis="foto">{daftar}</div>
 {'' if daftar else '<div class="kosong" style="padding:1rem"><b>Belum ada foto</b></div>'}
+{pilih_hp}
 </div></div>
 
 <div class="kartu"><h2>Tambah foto</h2><div class="badan">
@@ -1481,7 +1480,8 @@ Yang dikosongkan tidak ikut tercetak.</p>
 </div></div></div>"""
 
     # ---- panel: foto lapangan
-    p_foto = _panel_foto(d) + ("" if baru else _kartu_foto_hp(d["id"], foto_hp.jumlah(k, d["id"])))
+    p_foto = _panel_foto(d, _pilih_foto_hp(None if baru else d["id"], 0 if baru else foto_hp.jumlah(k, d["id"]))
+                         if boleh_ubah else "")
 
     # ---- panel: terbitkan
     p_terbit = _panel_terbit(d, masalah, terbit, baru, boleh_ubah)

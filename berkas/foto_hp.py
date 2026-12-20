@@ -20,6 +20,7 @@ MAKS_KIRIMAN = 15 * 1024 * 1024
 MAKS_PIKSEL = 60_000_000
 PER_HALAMAN = 50
 PER_GALERI = 24
+PER_PILIH = 12                  # album per halaman di pop-up pilih foto
 SISI_KECIL = 480                # piksel sisi terpanjang gambar di galeri
 MAKS_HASIL_CARI = 20
 # Waktu memotret dicatat menurut jam kantor, apa pun zona waktu servernya.
@@ -250,6 +251,7 @@ def galeri(k, pengguna):
     album = {}
     for f in k.execute(
             "SELECT f.id, f.pengguna_id, f.berkas_id, f.nomor_berkas, f.diambil, f.nama_file, "
+            "f.catatan, f.dipakai_foto_id, "
             "b.nomor_berkas AS berkas_nomor, b.dibuat_oleh AS berkas_pemilik, t.nib, "
             "d.nama AS desa, c.nama AS kecamatan FROM foto_hp f "
             "LEFT JOIN berkas b ON b.id=f.berkas_id LEFT JOIN bidang_tanah t ON t.berkas_id=b.id "
@@ -266,8 +268,8 @@ def galeri(k, pengguna):
                 (f["berkas_nomor"] or "").strip() or f"#{f['berkas_id']:04d}")
             album[kunci] = {"berkas_id": f["berkas_id"], "nomor": nomor, "nib": f["nib"],
                             "desa": f["desa"], "kecamatan": f["kecamatan"], "pemohon": None,
-                            "sampul": dict(f), "jumlah": 0}
-        album[kunci]["jumlah"] += 1
+                            "foto": []}
+        album[kunci]["foto"].append(dict(f))
     for r in k.execute("SELECT berkas_id, nama FROM pihak WHERE peran IN ('penerima_hak','pemohon') "
                        "AND berkas_id IN (SELECT berkas_id FROM foto_hp) ORDER BY urut, id"):
         a = album.get(r["berkas_id"])
@@ -276,13 +278,13 @@ def galeri(k, pengguna):
     return list(album.values())
 
 
-def saring_galeri(album, cari="", kecamatan="", desa="", hal=1):
+def saring_galeri(album, cari="", kecamatan="", desa="", hal=1, per=None):
     """(album, halaman, halaman terakhir, jumlah) yang cocok dengan saringannya."""
     baris = [a for a in album
              if (not kecamatan or a["kecamatan"] == kecamatan) and (not desa or a["desa"] == desa)
              and _cocok_kata(cari, a["nomor"], a["nib"], a["pemohon"], a["desa"], a["kecamatan"],
                              f"{a['berkas_id']:04d}" if a["berkas_id"] else "")]
-    return _iris(baris, hal, PER_GALERI) + (len(baris),)
+    return _iris(baris, hal, per or PER_GALERI) + (len(baris),)
 
 
 def milik_berkas(k, berkas_id):
@@ -300,19 +302,32 @@ def hubungkan(k, fid, berkas_id):
     k.commit()
 
 
-def pakai(k, f):
+def tambahkan(k, f, berkas_id):
+    """Jadikan lampiran berkas_id, dipilih dari formulir berkasnya. Yang belum
+    terhubung ikut dihubungkan; foto berkas lain hanya disalin, jadi berkas
+    asalnya tidak berubah. Kembalikan pesan galat, atau None."""
+    if f["berkas_id"] is None:
+        hubungkan(k, f["id"], berkas_id)
+        f = {**f, "berkas_id": berkas_id}
+    if f["berkas_id"] == berkas_id and f["dipakai_foto_id"] is not None:
+        return "Foto itu sudah dipakai di berkas ini."
+    return pakai(k, f, berkas_id)
+
+
+def pakai(k, f, berkas_id=None):
     """Salin ke lampiran BAP. Kembalikan None bila berhasil, atau pesan galat."""
+    berkas_id = berkas_id or f["berkas_id"]
     try:
         with open(jalur(f["nama_file"]), "rb") as fh:
             isi = fh.read()
     except OSError:
         return "File fotonya tidak ditemukan di server."
-    galat = foto.simpan(k, f["berkas_id"], f["nama_file"], isi, f["catatan"] or "")
+    galat = foto.simpan(k, berkas_id, f["nama_file"], isi, f["catatan"] or "")
     if galat:
         return galat
-    baru = k.execute("SELECT MAX(id) FROM foto_lapang WHERE berkas_id=?",
-                     (f["berkas_id"],)).fetchone()[0]
-    k.execute("UPDATE foto_hp SET dipakai_foto_id=? WHERE id=?", (baru, f["id"]))
+    if berkas_id == f["berkas_id"]:
+        baru = k.execute("SELECT MAX(id) FROM foto_lapang WHERE berkas_id=?", (berkas_id,)).fetchone()[0]
+        k.execute("UPDATE foto_hp SET dipakai_foto_id=? WHERE id=?", (baru, f["id"]))
     k.commit()
     return None
 

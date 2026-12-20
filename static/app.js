@@ -3253,7 +3253,7 @@
      dialog; Ctrl+klik dan klik tengah tetap membuka tab baru. Panah kiri/kanan
      dan geser jari berpindah ke foto lain di halaman yang sama. */
   function pasangLihatFoto() {
-    if (!document.querySelector("[data-lihat-foto]") || !window.HTMLDialogElement) return;
+    if (!document.querySelector("[data-lihat-foto],[data-pilih-hp]") || !window.HTMLDialogElement) return;
     var d = document.createElement("dialog");
     d.className = "lihat-foto";
     d.setAttribute("aria-label", "Foto");
@@ -3288,7 +3288,7 @@
       var a = ev.target.closest && ev.target.closest("[data-lihat-foto]");
       if (!a || ev.button || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
       ev.preventDefault();
-      daftar = [].slice.call(document.querySelectorAll("[data-lihat-foto]"));
+      daftar = [].slice.call((a.closest("dialog") || document).querySelectorAll("[data-lihat-foto]"));
       d.showModal();
       tampil(daftar.indexOf(a));
     });
@@ -3312,6 +3312,134 @@
       if (Math.abs(jauh) > 60 && daftar.length > 1) tampil(kini + (jauh < 0 ? 1 : -1));
     });
     d.addEventListener("close", function () { img.removeAttribute("src"); });
+  }
+
+  /* ------------- pilih foto dari HP di formulir berkas ------------- */
+  /* Isi pop-up dimuat dari /foto-hp/pilih (rute/foto_hp.py) setiap kali mencari
+     atau menyaring. Centangnya diingat di sini, jadi tidak hilang saat berganti
+     pencarian. "Tambahkan" menaruh medan foto_hp di formulir; fotonya dipasang
+     server saat berkas disimpan. */
+  function pasangPilihHp() {
+    var buka = document.querySelector("[data-pilih-hp]");
+    var wadah = document.querySelector("[data-hp-dipilih]");
+    if (!buka || !wadah || !window.HTMLDialogElement) return;
+    var d = document.createElement("dialog");
+    d.className = "pilih-dialog";
+    d.setAttribute("aria-label", "Pilih foto dari HP");
+    d.innerHTML = '<div class="pilih-kepala"><h2>Pilih foto dari HP</h2>' +
+      '<button type="button" class="btn kecil" data-tutup>Tutup</button></div>' +
+      '<div class="pilih-isi"></div><div class="pilih-kaki"><span class="petunjuk" aria-live="polite"></span>' +
+      '<button type="button" class="btn utama" data-tambahkan>Tambahkan</button></div>';
+    document.body.appendChild(d);
+    var isi = d.querySelector(".pilih-isi"), tambahkan = d.querySelector("[data-tambahkan]");
+    var dipilih = {}, terpasang = {}, urut = 0;
+
+    function daftar(x) {
+      return Object.keys(x).sort(function (a, b) { return x[a].urut - x[b].urut; });
+    }
+    function segarkan() {
+      var n = daftar(dipilih).length;
+      d.querySelector(".pilih-kaki .petunjuk").textContent = n
+        ? n + " foto dipilih. Foto dari berkas lain disalin; berkas asalnya tidak berubah."
+        : "Centang foto yang ingin dilampirkan.";
+      tambahkan.disabled = !n && !daftar(terpasang).length;
+      tambahkan.textContent = n ? "Tambahkan " + n + " foto" : "Tambahkan";
+    }
+    var permintaan = 0;
+    function muat(tanya) {
+      var ini = ++permintaan;
+      isi.classList.add("memuat");
+      tanya.set("berkas", buka.dataset.pilihHp);
+      fetch("/foto-hp/pilih?" + tanya.toString(), { credentials: "same-origin" })
+        .then(function (r) {
+          if (!r.ok || !r.headers.get("X-Potongan")) throw new Error(r.status);
+          return r.text();
+        })
+        .then(function (teks) {
+          if (ini !== permintaan) return;       // sudah ada pencarian yang lebih baru
+          isi.innerHTML = teks;
+          isi.scrollTop = 0;
+          isi.querySelectorAll("[data-foto-hp]").forEach(function (c) {
+            c.checked = !c.disabled && !!dipilih[c.dataset.fotoHp];
+          });
+        })
+        .catch(function () {
+          if (ini !== permintaan) return;
+          isi.innerHTML = '<div class="pesan galat">Fotonya gagal dimuat. Cek koneksi, atau muat ulang ' +
+            "halaman kalau sudah lama dibuka. Simpan dulu isian berkasnya.</div>";
+        })
+        .then(function () { if (ini === permintaan) isi.classList.remove("memuat"); });
+    }
+    function dariFormulir(form) {
+      var t = new URLSearchParams();
+      [].forEach.call(form.elements, function (el) { if (el.name && el.value) t.set(el.name, el.value); });
+      return t;
+    }
+    function gambarPilihan() {
+      wadah.textContent = "";
+      var id = daftar(terpasang);
+      id.forEach(function (x) {
+        var fig = document.createElement("figure"), img = document.createElement("img");
+        var cap = document.createElement("figcaption"), medan = document.createElement("input");
+        var lepas = document.createElement("button");
+        img.src = terpasang[x].kecil; img.alt = "";
+        cap.textContent = cap.title = terpasang[x].ket;
+        medan.type = "hidden"; medan.name = "foto_hp"; medan.value = x;
+        lepas.type = "button"; lepas.className = "btn kecil bahaya"; lepas.textContent = "×";
+        lepas.setAttribute("aria-label", "Batal menambahkan foto ini");
+        lepas.addEventListener("click", function () { delete terpasang[x]; gambarPilihan(); });
+        [img, cap, medan, lepas].forEach(function (el) { fig.appendChild(el); });
+        wadah.appendChild(fig);
+      });
+      if (id.length) {
+        var info = document.createElement("div");
+        info.className = "petunjuk";
+        info.style.flexBasis = "100%";
+        info.textContent = id.length + " foto dari HP siap ditambahkan — tekan Simpan.";
+        wadah.appendChild(info);
+      }
+      wadah.dispatchEvent(new Event("change", { bubbles: true }));   // berkasnya belum disimpan
+    }
+
+    buka.addEventListener("click", function () {
+      dipilih = Object.assign({}, terpasang);
+      segarkan();
+      isi.innerHTML = '<div class="lipat-tunggu"><span class="putar"></span>Memuat…</div>';
+      d.showModal();
+      muat(new URLSearchParams());
+    });
+    isi.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      muat(dariFormulir(ev.target));
+    });
+    isi.addEventListener("change", function (ev) {
+      var el = ev.target;
+      if (el.tagName === "SELECT") {
+        if (el.name === "kec" && el.form.elements.desa) el.form.elements.desa.value = "";
+        muat(dariFormulir(el.form));
+      } else if (el.dataset.fotoHp) {
+        if (el.checked) dipilih[el.dataset.fotoHp] = { urut: ++urut, kecil: el.dataset.kecil, ket: el.dataset.ket };
+        else delete dipilih[el.dataset.fotoHp];
+        segarkan();
+      }
+    });
+    isi.addEventListener("click", function (ev) {
+      /* Halaman berikutnya dan "Hapus saringan" menuju /foto-hp; muat di sini saja. */
+      var a = ev.target.closest("a");
+      if (!a || a.pathname !== "/foto-hp") return;
+      ev.preventDefault();
+      muat(new URLSearchParams(a.search));
+    });
+    d.addEventListener("click", function (ev) {
+      if (ev.target === d || ev.target.closest("[data-tutup]")) d.close();
+    });
+    tambahkan.addEventListener("click", function () {
+      terpasang = dipilih;
+      dipilih = {};
+      gambarPilihan();
+      d.close();
+      wadah.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
   }
 
   /* ------------- centang banyak foto dari HP ------------- */
@@ -3384,6 +3512,7 @@
     pasangCekDokumen();
     pasangLihatFoto();
     pasangPilihFoto();
+    pasangPilihHp();
     pasangJagaUbah();
   });
 })();

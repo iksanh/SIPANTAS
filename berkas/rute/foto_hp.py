@@ -58,6 +58,48 @@ def daftar():
     return web.layout("Foto dari HP", isi, g.pengguna, "/foto-hp", kabar.pesan())
 
 
+@bp.get("/foto-hp/pilih")
+def pilih():
+    """Potongan HTML untuk pop-up "Pilih foto dari HP" di formulir berkas
+    (app.js pasangPilihHp). Hanya membaca; fotonya baru dipasang saat berkasnya
+    disimpan, lewat medan foto_hp."""
+    a = request.args
+    bid = ke_int(a.get("berkas"))
+    saringan = {"tampil": "", "q": a.get("q", "").strip()[:200], "kec": a.get("kec", ""), "desa": a.get("desa", "")}
+    album = sorted(foto_hp.galeri(g.k, g.pengguna), key=lambda x: x["berkas_id"] != bid or bid is None)
+    baris, hal, akhir, total = foto_hp.saring_galeri(
+        album, saringan["q"], saringan["kec"], saringan["desa"], ke_int(a.get("hal")) or 1, foto_hp.PER_PILIH)
+    isi = "".join(_album_pilih(x, bid) for x in baris) or _kosong(
+        "Tidak ada foto yang cocok dengan pencarian" if album else "Belum ada foto yang dikirim dari HP")
+    # Formulir berkas sudah punya id f_desa dan sejenisnya
+    saring = _form_saring(album, saringan).replace('"f_', '"hp_f_')
+    return saring + isi + _halaman(saringan, hal, akhir, total), 200, {
+        "X-Potongan": "1", "Cache-Control": "no-store"}
+
+
+def _album_pilih(a, bid):
+    if a["berkas_id"] is None:
+        tanda = '<span class="cap kuning">belum terhubung</span>'
+    else:
+        tanda = '<span class="cap hijau">berkas ini</span>' if a["berkas_id"] == bid else ""
+    foto_foto = "".join(_foto_pilih(f, a, bid) for f in a["foto"])
+    return (f'<section class="pilih-album"><h3>{e(a["nomor"])} {tanda}</h3>'
+            f'<p class="petunjuk">{_keterangan(a)}</p><div class="pilih-kisi">{foto_foto}</div></section>')
+
+
+def _foto_pilih(f, a, bid):
+    gambar = _alamat_gambar(f)
+    tanggal = f'{util.tanggal_pendek(f["diambil"][:10]) or f["diambil"][:10]} {f["diambil"][11:16]}'
+    ket = " · ".join(x for x in (a["nomor"], f["catatan"], f"{tanggal} WITA") if x)
+    terpakai = bid is not None and f["berkas_id"] == bid and f["dipakai_foto_id"] is not None
+    return (f'<div class="pilih-foto"><label><input type="checkbox" data-foto-hp="{f["id"]}" '
+            f'data-kecil="{gambar}&amp;kecil=1" data-ket="{e(ket)}"{" disabled" if terpakai else ""}>'
+            f'<img src="{gambar}&amp;kecil=1" alt="{e(ket)}" loading="lazy"></label>'
+            f'<div class="petunjuk">{"sudah dipakai" if terpakai else e(tanggal)} · '
+            f'<a href="{gambar}" target="_blank" rel="noopener" data-lihat-foto data-ket="{e(ket)}">Lihat</a>'
+            f'</div></div>')
+
+
 def _foto_satu_berkas(bid):
     izin.pastikan_lihat(g.k, bid)
     baris = foto_hp.milik_berkas(g.k, bid)
@@ -84,7 +126,7 @@ def _alamat(saringan, **ubah):
 
 
 def _pilihan_tampil(album, saringan):
-    n = sum(x["jumlah"] for x in album if x["berkas_id"] is None)
+    n = sum(len(x["foto"]) for x in album if x["berkas_id"] is None)
 
     def pilihan(tampil, label):
         tanda = ' utama" aria-current="page' if saringan["tampil"] == tampil else ""
@@ -140,7 +182,7 @@ def _isi_galeri(album, saringan, hal):
 
 
 def _album(a):
-    f = a["sampul"]
+    f = a["foto"][0]
     if a["berkas_id"] is None:
         tujuan, isi = {"tampil": "belum", "q": a["nomor"]}, '<span class="cap kuning">belum terhubung</span>'
     else:
@@ -151,7 +193,7 @@ def _album(a):
     return (f'<a class="album" href="{_alamat(tujuan)}">'
             f'<img src="{_alamat_gambar(f)}&amp;kecil=1" alt="" loading="lazy">'
             f'<span class="album-isi"><b>{e(a["nomor"])}</b>{isi}'
-            f'<span class="petunjuk">{a["jumlah"]} foto · {e(tanggal)}</span></span></a>')
+            f'<span class="petunjuk">{len(a["foto"])} foto · {e(tanggal)}</span></span></a>')
 
 
 def _daftar_belum(saringan, hal):

@@ -10,7 +10,7 @@ import urllib.parse as up
 
 from flask import Blueprint, g, jsonify, redirect, request
 
-from .. import aiw, formulir, izin, kabar, pbt, referensi, riwayat_teks, unggah, web
+from .. import aiw, formulir, foto_hp, izin, kabar, pbt, referensi, riwayat_teks, unggah, web
 from ..dokumen import foto, konteks, sk_kolektif, terbitkan
 from ..util import ke_int
 from .unduhan import DOCX, _lampiran
@@ -164,6 +164,15 @@ def _simpan_foto(bid, pesan):
         if not unggahan.filename:
             continue
         galat = foto.simpan(g.k, bid, unggahan.filename, unggahan.read())
+        if galat:
+            gagal.append(galat)
+        else:
+            n += 1
+    # Dipilih lewat pop-up "Pilih foto dari HP" (foto_hp.pilih)
+    for fid in dict.fromkeys(x for x in (ke_int(v) for v in f.getlist("foto_hp")) if x):
+        dari_hp = foto_hp.muat(g.k, g.pengguna, fid)
+        galat = (foto_hp.tambahkan(g.k, dari_hp, bid) if dari_hp
+                 else "Foto dari HP tidak ditemukan, mungkin sudah dihapus.")
         if galat:
             gagal.append(galat)
         else:

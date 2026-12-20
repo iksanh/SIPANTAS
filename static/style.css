@@ -512,6 +512,38 @@ tr.tak-ada td{text-align:center;color:var(--tinta3);padding:2rem 1rem}
 .lihat-pindah[data-geser="1"]{right:.5rem}
 .lihat-ket{min-height:1.4em;margin:.6rem 0 0;font-size:.86rem;overflow-wrap:anywhere}
 
+/* pop-up pilih foto dari HP di formulir berkas (app.js pasangPilihHp) */
+.pilih-hp{margin-top:.9rem}
+.pilih-hp>a{margin-left:.6rem;font-size:.85rem}
+.pilih-hp .foto-pilihan figure{position:relative}
+.pilih-hp .foto-pilihan .btn{position:absolute;top:.25rem;right:.25rem;padding:.1rem .45rem}
+.pilih-dialog{width:min(68rem,calc(100vw - 1.5rem));max-width:none;height:calc(100vh - 2rem);height:calc(100dvh - 2rem);
+  max-height:none;padding:0;color:var(--tinta);background:var(--kertas);border:1px solid var(--garis2);
+  border-radius:var(--r-l);overflow:hidden}
+.pilih-dialog[open]{display:flex;flex-direction:column}
+.pilih-dialog::backdrop{background:rgba(20,24,22,.5)}
+.pilih-kepala,.pilih-kaki{display:flex;align-items:center;justify-content:space-between;gap:.75rem;
+  padding:.75rem 1rem;background:var(--papan)}
+.pilih-kepala{border-bottom:1px solid var(--garis)}
+.pilih-kaki{border-top:1px solid var(--garis)}
+.pilih-kaki .petunjuk{margin:0}
+.pilih-kaki .btn{flex:none}
+.pilih-isi{flex:1;min-height:0;overflow:auto;padding:1rem;transition:opacity .12s}
+.pilih-isi.memuat{opacity:.55}
+.pilih-album{margin-bottom:1.2rem}
+.pilih-album h3{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
+.pilih-album>.petunjuk{margin:.1rem 0 .5rem}
+.pilih-kisi{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.6rem}
+.pilih-foto label{position:relative;display:block;margin:0;cursor:pointer}
+.pilih-foto img{display:block;width:100%;height:7.5rem;object-fit:cover;background:var(--papan2);
+  border:1px solid var(--garis);border-radius:var(--r)}
+.pilih-foto input{position:absolute;top:.45rem;left:.45rem;width:1.35rem;height:1.35rem;margin:0;
+  accent-color:var(--aksen);cursor:pointer}
+.pilih-foto input:checked+img{border-color:var(--aksen);box-shadow:var(--cincin)}
+.pilih-foto input:focus-visible+img{outline:2px solid var(--aksen);outline-offset:2px}
+.pilih-foto input:disabled+img{opacity:.45}
+.pilih-foto .petunjuk{margin:.25rem 0 0}
+
 /* ------------------------------------------------ saringan daftar berkas */
 .saringan{background:var(--papan);border:1px solid var(--garis);border-radius:var(--r-l);
   box-shadow:var(--bayang1);padding:.85rem .95rem;margin-bottom:.75rem;display:grid;gap:.75rem;
