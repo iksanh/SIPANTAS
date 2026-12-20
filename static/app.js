@@ -3248,6 +3248,98 @@
     window.addEventListener("resize", aturAtas);
   }
 
+  /* ------------- lihat foto di pop-up ------------- */
+  /* Tautan [data-lihat-foto] menuju foto ukuran penuh. Klik biasa membukanya di
+     dialog; Ctrl+klik dan klik tengah tetap membuka tab baru. Panah kiri/kanan
+     dan geser jari berpindah ke foto lain di halaman yang sama. */
+  function pasangLihatFoto() {
+    if (!document.querySelector("[data-lihat-foto]") || !window.HTMLDialogElement) return;
+    var d = document.createElement("dialog");
+    d.className = "lihat-foto";
+    d.setAttribute("aria-label", "Foto");
+    d.innerHTML = '<div class="lihat-kepala"><span class="lihat-nomor"></span>' +
+      '<a class="btn kecil" target="_blank" rel="noopener">Ukuran penuh</a>' +
+      '<button type="button" class="btn kecil" data-tutup>Tutup</button></div>' +
+      '<div class="lihat-isi"><button type="button" class="btn lihat-pindah" data-geser="-1" ' +
+      'aria-label="Foto sebelumnya">&#8249;</button><img alt="">' +
+      '<button type="button" class="btn lihat-pindah" data-geser="1" ' +
+      'aria-label="Foto berikutnya">&#8250;</button></div><p class="lihat-ket" aria-live="polite"></p>';
+    document.body.appendChild(d);
+    var img = d.querySelector("img"), ket = d.querySelector(".lihat-ket");
+    var daftar = [], kini = 0, awalX = null;
+
+    function tampil(i) {
+      kini = (i + daftar.length) % daftar.length;
+      var a = daftar[kini];
+      d.classList.add("memuat");
+      img.src = a.href;
+      ket.textContent = a.dataset.ket || "";
+      d.querySelector(".lihat-nomor").textContent = (kini + 1) + " dari " + daftar.length;
+      d.querySelector("a").href = a.href;
+      d.querySelectorAll(".lihat-pindah").forEach(function (b) { b.hidden = daftar.length < 2; });
+    }
+    img.addEventListener("load", function () { d.classList.remove("memuat"); });
+    img.addEventListener("error", function () {
+      if (!d.open) return;
+      d.classList.remove("memuat");
+      ket.textContent = "Fotonya tidak bisa dimuat.";
+    });
+    document.addEventListener("click", function (ev) {
+      var a = ev.target.closest && ev.target.closest("[data-lihat-foto]");
+      if (!a || ev.button || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+      ev.preventDefault();
+      daftar = [].slice.call(document.querySelectorAll("[data-lihat-foto]"));
+      d.showModal();
+      tampil(daftar.indexOf(a));
+    });
+    d.addEventListener("click", function (ev) {
+      var geser = ev.target.closest("[data-geser]");
+      if (geser) tampil(kini + Number(geser.dataset.geser));
+      else if (ev.target === d || ev.target.closest("[data-tutup]")) d.close();
+    });
+    d.addEventListener("keydown", function (ev) {
+      if (ev.key === "ArrowLeft") tampil(kini - 1);
+      else if (ev.key === "ArrowRight") tampil(kini + 1);
+      else return;
+      ev.preventDefault();
+    });
+    d.addEventListener("touchstart", function (ev) {
+      awalX = ev.touches.length === 1 ? ev.touches[0].clientX : null;
+    }, { passive: true });
+    d.addEventListener("touchend", function (ev) {
+      var jauh = awalX === null ? 0 : ev.changedTouches[0].clientX - awalX;
+      awalX = null;
+      if (Math.abs(jauh) > 60 && daftar.length > 1) tampil(kini + (jauh < 0 ? 1 : -1));
+    });
+    d.addEventListener("close", function () { img.removeAttribute("src"); });
+  }
+
+  /* ------------- centang banyak foto dari HP ------------- */
+  function pasangPilihFoto() {
+    var form = document.querySelector("form[data-pilih-foto]");
+    if (!form) return;
+    var centang = [].slice.call(form.querySelectorAll('input[name="foto"]'));
+    var semua = form.querySelector("[data-pilih-semua]");
+    if (!centang.length || !semua) return;
+    var kotak = semua.querySelector("input"), jumlah = form.querySelector("[data-pilih-jumlah]");
+    semua.hidden = false;
+    function segarkan() {
+      var n = centang.filter(function (c) { return c.checked; }).length;
+      kotak.checked = n === centang.length;
+      kotak.indeterminate = n > 0 && n < centang.length;
+      jumlah.textContent = n ? n + " foto dipilih" : "Centang fotonya dulu";
+      form.querySelectorAll('button[name="aksi"]').forEach(function (b) { b.disabled = !n; });
+    }
+    kotak.addEventListener("change", function () {
+      centang.forEach(function (c) { c.checked = kotak.checked; });
+      segarkan();
+    });
+    form.addEventListener("change", segarkan);
+    /* Tombol Back memulihkan centangnya sesudah halaman digambar. */
+    window.addEventListener("pageshow", segarkan);
+    segarkan();
+  }
+
   function pasangJagaUbah() {
     var form = document.querySelector("form[data-jaga-ubah]");
     if (!form) return;
@@ -3290,6 +3382,8 @@
     pasangUnggah();
     pasangKolektif();
     pasangCekDokumen();
+    pasangLihatFoto();
+    pasangPilihFoto();
     pasangJagaUbah();
   });
 })();

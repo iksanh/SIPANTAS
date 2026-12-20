@@ -479,7 +479,38 @@ tr.tak-ada td{text-align:center;color:var(--tinta3);padding:2rem 1rem}
 .album-isi b{font-size:.98rem}
 .album-isi .petunjuk{margin:.1rem 0 0}
 .galeri .foto-baris{grid-template-columns:1fr;align-content:start;gap:0;margin:0!important}
-.galeri .foto-baris>div{padding:.65rem .75rem .75rem;min-width:0;overflow-wrap:anywhere}
+.galeri .foto-isi{padding:.65rem .75rem .75rem;min-width:0;overflow-wrap:anywhere}
+.galeri .foto-baris:has(.foto-centang input:checked){border-color:var(--aksen);box-shadow:var(--cincin)}
+.foto-gambar{position:relative}
+.foto-centang{position:absolute;top:.5rem;left:.5rem;display:grid;place-items:center;margin:0;
+  width:2.4rem;height:2.4rem;background:var(--papan);border:1px solid var(--garis2);
+  border-radius:var(--r);box-shadow:var(--bayang1);cursor:pointer}
+.foto-centang input,.foto-bilah label input{width:1.15rem;height:1.15rem;margin:0;accent-color:var(--aksen);cursor:pointer}
+.foto-bilah{position:sticky;top:calc(var(--atas-h) + .4rem);z-index:20;display:flex;flex-wrap:wrap;align-items:center;
+  gap:.5rem .9rem;margin-bottom:.8rem;padding:.6rem .8rem;background:var(--papan);
+  border:1px solid var(--garis);border-radius:var(--r-l);box-shadow:var(--bayang2)}
+.foto-bilah label{display:inline-flex;align-items:center;gap:.45rem;margin:0;cursor:pointer}
+.foto-bilah label[hidden]{display:none}
+.foto-bilah .petunjuk{margin:0}
+.foto-bilah-tombol{display:flex;flex-wrap:wrap;gap:.45rem;margin-left:auto}
+.foto-bilah-tombol input{width:13rem;padding:.26rem .55rem}
+
+/* pop-up foto (app.js pasangLihatFoto) */
+.lihat-foto{width:min(70rem,calc(100vw - 1.5rem));max-width:none;max-height:calc(100vh - 1.5rem);padding:.8rem;
+  color:var(--tinta);background:var(--papan);border:1px solid var(--garis2);border-radius:var(--r-l);overflow:hidden}
+.lihat-foto::backdrop{background:rgba(12,15,14,.72)}
+.lihat-kepala{display:flex;align-items:center;gap:.5rem;margin-bottom:.6rem}
+.lihat-nomor{margin-right:auto;font-size:.85rem;color:var(--tinta2);font-variant-numeric:tabular-nums}
+.lihat-isi{position:relative;display:grid;place-items:center;height:calc(100vh - 11rem);height:calc(100dvh - 11rem);
+  background:var(--cekung);border-radius:var(--r)}
+.lihat-isi img{max-width:100%;max-height:100%;min-height:0;object-fit:contain;transition:opacity .12s}
+.lihat-foto.memuat img{opacity:.35}
+.lihat-pindah{position:absolute;top:50%;z-index:1;width:2.6rem;height:2.6rem;padding:0;margin-top:-1.3rem;
+  font-size:1.5rem;line-height:1}
+.lihat-pindah[hidden]{display:none}
+.lihat-pindah[data-geser="-1"]{left:.5rem}
+.lihat-pindah[data-geser="1"]{right:.5rem}
+.lihat-ket{min-height:1.4em;margin:.6rem 0 0;font-size:.86rem;overflow-wrap:anywhere}
 
 /* ------------------------------------------------ saringan daftar berkas */
 .saringan{background:var(--papan);border:1px solid var(--garis);border-radius:var(--r-l);

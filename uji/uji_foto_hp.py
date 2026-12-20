@@ -10,6 +10,7 @@ import re
 import shutil
 import sys
 import tempfile
+import urllib.parse as up
 import unittest
 from unittest import mock
 
@@ -261,15 +262,15 @@ class Status(DasarFoto):
         c = self.web()
         self.assertEqual(self.status([KUNCI]).json,
                          {"foto": [{"kunci": KUNCI, "ada": True, "terhubung": False}]})
-        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": "123/2026"})
+        c.post("/foto-hp/aksi", data={"aksi": "hubungkan", "foto": fid, "berkas": "123/2026"})
         self.assertEqual(self.status([KUNCI]).json["foto"][0]["terhubung"], True)
-        c.post(f"/foto-hp/{fid}/hapus")
+        c.post("/foto-hp/aksi", data={"aksi": "hapus", "foto": fid})
         self.assertEqual(self.status([KUNCI]).json,
                          {"foto": [{"kunci": KUNCI, "ada": False, "terhubung": False}]})
 
     def test_foto_yang_dihapus_bisa_dikirim_lagi(self):
         fid = self.kirim().json["id"]
-        self.web().post(f"/foto-hp/{fid}/hapus")
+        self.web().post("/foto-hp/aksi", data={"aksi": "hapus", "foto": fid})
         self.assertEqual(self.kirim().status_code, 200)
         self.assertEqual(len(self.baris()), 1)
         self.assertTrue(self.status([KUNCI]).json["foto"][0]["ada"])
@@ -354,7 +355,7 @@ class Galeri(DasarFoto):
         c = self.web()
         alamat = f"/foto-hp?berkas={self.dua}"
         self.assertNotIn("Diketik di HP", c.get(alamat).get_data(as_text=True))
-        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": "22/2026"})
+        c.post("/foto-hp/aksi", data={"aksi": "hubungkan", "foto": fid, "berkas": "22/2026"})
         self.assertIn("Diketik di HP: 9123", c.get(alamat).get_data(as_text=True))
 
     def test_mengikuti_hak_lihat(self):
@@ -382,7 +383,7 @@ class Galeri(DasarFoto):
         with c.get(f"/foto-hp/{fid}/gambar") as j:
             self.assertEqual(j.get_data(), isi)
         self.assertEqual(self.web("siti").get(f"/foto-hp/{fid}/gambar?kecil=1").status_code, 404)
-        c.post(f"/foto-hp/{fid}/hapus")
+        c.post("/foto-hp/aksi", data={"aksi": "hapus", "foto": fid})
         self.assertEqual(os.listdir(os.path.join(foto_hp.DIR, "kecil")), [])
 
     def test_foto_rusak_tetap_dijawab_gambar_aslinya(self):
@@ -392,6 +393,70 @@ class Galeri(DasarFoto):
             fh.write(b"bukan gambar")
         with self.web().get(f"/foto-hp/{fid}/gambar?kecil=1") as j:
             self.assertEqual((j.status_code, j.get_data()), (200, b"bukan gambar"))
+
+
+class AksiBanyak(DasarFoto):
+    def setUp(self):
+        super().setUp()
+        self.bid = self.berkas("123/2026", self.budi)
+        self.ids = [self.kirim(kunci=f"foto-banyak-{i}").json["id"] for i in range(3)]
+        self.lepas = [self.kirim(kunci=f"foto-lepas-{i}", nomor_berkas="9123").json["id"] for i in range(2)]
+        self.c = self.web()
+
+    def aksi(self, aksi, *foto, c=None, **lain):
+        j = (c or self.c).post("/foto-hp/aksi", data={"aksi": aksi, "foto": list(foto), **lain})
+        self.assertEqual(j.status_code, 303)
+        return up.unquote_plus(j.headers["Location"])
+
+    def terhubung(self):
+        return {b["id"]: b["berkas_id"] for b in self.baris()}
+
+    def test_pakai_beberapa_dan_yang_sudah_dipakai_dilewati(self):
+        self.aksi("pakai", self.ids[0], dari=self.bid)
+        pesan = self.aksi("pakai", *self.ids, dari=self.bid)
+        self.assertIn(f"berkas={self.bid}", pesan)
+        self.assertIn("2 foto ditambahkan", pesan)
+        self.assertIn("1 foto dilewati", pesan)
+        self.assertEqual(len(self.sql("SELECT * FROM foto_lapang")), 3)
+
+    def test_lepaskan_dan_hapus_beberapa(self):
+        self.aksi("pakai", self.ids[0])
+        self.aksi("lepas", self.ids[0], self.ids[1])
+        self.assertEqual([self.terhubung()[i] for i in self.ids], [self.bid, None, self.bid])
+        self.aksi("hapus", *self.ids)
+        self.assertEqual(sorted(self.terhubung()), [self.ids[0]] + self.lepas)
+        self.assertEqual(len(self.berkas_di_disk()), 3)
+
+    def test_hubungkan_beberapa_ke_satu_berkas(self):
+        self.assertIn("Berkas itu tidak ditemukan", self.aksi("hubungkan", *self.lepas, berkas="999"))
+        self.assertEqual([self.terhubung()[i] for i in self.lepas], [None, None])
+        self.assertIn(f"berkas={self.bid}", self.aksi("hubungkan", *self.lepas, berkas="123/2026"))
+        self.assertEqual(set(self.terhubung().values()), {self.bid})
+
+    def test_milik_orang_lain_dan_nomor_asal_dilewati(self):
+        self.berkas("5/2026", self.siti)
+        siti = self.web("siti")
+        for aksi in ("pakai", "lepas", "hapus", "hubungkan"):
+            self.assertIn("5 foto dilewati", self.aksi(
+                aksi, *self.ids, *self.lepas, c=siti, berkas="5/2026"))
+        self.assertEqual(len(self.baris()), 5)
+        self.assertEqual(self.sql("SELECT * FROM foto_lapang"), [])
+        self.assertIn("1 foto dilewati", self.aksi("hapus", 99999))
+
+    def test_tanpa_centang_atau_aksi_ngawur(self):
+        self.assertIn("Centang dulu", self.aksi("hapus", dari=self.bid))
+        self.assertEqual(self.c.post("/foto-hp/aksi", data={"aksi": "x", "foto": self.ids[0]}).status_code, 400)
+        self.assertEqual(len(self.baris()), 5)
+
+    def test_kembali_ke_pencarian_yang_sama(self):
+        self.assertIn("tampil=belum&q=9123", self.aksi("hapus", self.lepas[0], q="9123"))
+
+    def test_centang_hanya_di_foto_yang_bisa_diproses(self):
+        self.aksi("pakai", self.ids[0])
+        isi = self.c.get(f"/foto-hp?berkas={self.bid}").get_data(as_text=True)
+        centang = re.findall(r'name="foto" value="(\d+)"', isi)
+        self.assertEqual(sorted(map(int, centang)), self.ids[1:])
+        self.assertEqual(isi.count("data-lihat-foto"), 3)
 
 
 class Halaman(DasarFoto):
@@ -450,7 +515,7 @@ class Halaman(DasarFoto):
             return re.search(r'<a href="(/foto-hp/\d+/gambar[^"]*)"', isi).group(1)
         fid = self.kirim(gambar=jpeg((40, 30))).json["id"]
         lama = alamat()
-        c.post(f"/foto-hp/{fid}/hapus")
+        c.post("/foto-hp/aksi", data={"aksi": "hapus", "foto": fid})
         self.assertEqual(self.berkas_di_disk(), [])
         isi = jpeg((50, 20))
         self.kirim(kunci="foto-lain-0001", gambar=isi)
@@ -465,7 +530,7 @@ class Halaman(DasarFoto):
         c = self.web()
 
         def alamat():
-            c.post(f"/foto-hp/{fid}/pakai")
+            c.post("/foto-hp/aksi", data={"aksi": "pakai", "foto": fid})
             return re.search(r'<img src="(/foto/[^"]+)"', c.get(f"/berkas/{bid}").get_data(as_text=True)).group(1)
         lama = alamat()
         k = db.sambung()
@@ -480,9 +545,9 @@ class Halaman(DasarFoto):
         fid = self.kirim(nomor_berkas="SALAH").json["id"]
         bid = self.berkas("123/2026", self.budi)
         c = self.web()
-        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": "999/2026"})
+        c.post("/foto-hp/aksi", data={"aksi": "hubungkan", "foto": fid, "berkas": "999/2026"})
         self.assertIsNone(self.baris()[0]["berkas_id"])
-        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": "123/2026"})
+        c.post("/foto-hp/aksi", data={"aksi": "hubungkan", "foto": fid, "berkas": "123/2026"})
         self.assertEqual(self.baris()[0]["berkas_id"], bid)
 
     def test_nomor_kembar_dipilih_lewat_id(self):
@@ -490,16 +555,16 @@ class Halaman(DasarFoto):
         self.berkas("3/2026", self.budi)
         kedua = self.berkas("3/2026", self.budi)
         c = self.web()
-        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": "3/2026"})
+        c.post("/foto-hp/aksi", data={"aksi": "hubungkan", "foto": fid, "berkas": "3/2026"})
         self.assertIsNone(self.baris()[0]["berkas_id"])
-        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": f"{kedua:04d} · 3/2026"})
+        c.post("/foto-hp/aksi", data={"aksi": "hubungkan", "foto": fid, "berkas": f"{kedua:04d} · 3/2026"})
         self.assertEqual(self.baris()[0]["berkas_id"], kedua)
 
     def test_tidak_bisa_menghubungkan_ke_berkas_orang_lain(self):
         fid = self.kirim(nomor_berkas="SALAH").json["id"]
         lain = self.berkas("5/2026", self.siti)
         c = self.web()
-        c.post(f"/foto-hp/{fid}/hubungkan", data={"berkas": f"{lain:04d} · 5/2026"})
+        c.post("/foto-hp/aksi", data={"aksi": "hubungkan", "foto": fid, "berkas": f"{lain:04d} · 5/2026"})
         self.assertIsNone(self.baris()[0]["berkas_id"])
 
     def test_foto_orang_lain_tidak_bisa_disentuh(self):
@@ -507,48 +572,49 @@ class Halaman(DasarFoto):
         self.berkas("123/2026", self.siti)
         c = self.web("siti")
         for aksi in ("hubungkan", "pakai", "lepas", "hapus"):
-            self.assertEqual(c.post(f"/foto-hp/{fid}/{aksi}", data={"berkas": "123/2026"}).status_code, 404)
-        self.assertEqual(len(self.baris()), 1)
+            c.post("/foto-hp/aksi", data={"aksi": aksi, "foto": fid, "berkas": "123/2026"})
+            self.assertEqual([b["berkas_id"] for b in self.baris()], [None], aksi)
+        self.assertEqual(self.sql("SELECT * FROM foto_lapang"), [])
 
     def test_pakai_menjadi_lampiran_sekali_saja(self):
         bid = self.berkas("123/2026", self.budi)
         fid = self.kirim().json["id"]
         c = self.web()
-        c.post(f"/foto-hp/{fid}/pakai")
-        c.post(f"/foto-hp/{fid}/pakai")
+        c.post("/foto-hp/aksi", data={"aksi": "pakai", "foto": fid})
+        c.post("/foto-hp/aksi", data={"aksi": "pakai", "foto": fid})
         (f,) = self.sql("SELECT * FROM foto_lapang")
         self.assertEqual((f["berkas_id"], f["keterangan"]), (bid, "Patok utara"))
         self.assertTrue(os.path.isfile(foto.jalur(f["nama_file"])))
         # Yang sudah dipakai tidak bisa dilepas atau dihapus diam-diam
-        c.post(f"/foto-hp/{fid}/lepas")
-        c.post(f"/foto-hp/{fid}/hapus")
+        c.post("/foto-hp/aksi", data={"aksi": "lepas", "foto": fid})
+        c.post("/foto-hp/aksi", data={"aksi": "hapus", "foto": fid})
         self.assertEqual(self.baris()[0]["berkas_id"], bid)
 
     def test_dibuang_dari_lampiran_bisa_dipakai_lagi(self):
         bid = self.berkas("123/2026", self.budi)
         fid = self.kirim().json["id"]
         c = self.web()
-        c.post(f"/foto-hp/{fid}/pakai")
+        c.post("/foto-hp/aksi", data={"aksi": "pakai", "foto": fid})
         k = db.sambung()
         foto.atur(k, bid, [], [])
         k.commit()
         k.close()
         self.assertEqual(len(self.berkas_di_disk()), 1)          # foto asal dari HP tetap ada
-        c.post(f"/foto-hp/{fid}/pakai")
+        c.post("/foto-hp/aksi", data={"aksi": "pakai", "foto": fid})
         self.assertEqual(len(self.sql("SELECT * FROM foto_lapang")), 1)
 
     def test_pakai_tanpa_berkas_ditolak(self):
         fid = self.kirim().json["id"]
-        self.web().post(f"/foto-hp/{fid}/pakai")
+        self.web().post("/foto-hp/aksi", data={"aksi": "pakai", "foto": fid})
         self.assertEqual(self.sql("SELECT * FROM foto_lapang"), [])
 
     def test_lepas_lalu_hapus(self):
         self.berkas("123/2026", self.budi)
         fid = self.kirim().json["id"]
         c = self.web()
-        c.post(f"/foto-hp/{fid}/lepas")
+        c.post("/foto-hp/aksi", data={"aksi": "lepas", "foto": fid})
         self.assertIsNone(self.baris()[0]["berkas_id"])
-        c.post(f"/foto-hp/{fid}/hapus")
+        c.post("/foto-hp/aksi", data={"aksi": "hapus", "foto": fid})
         self.assertEqual((self.baris(), self.berkas_di_disk()), ([], []))
 
     def test_tab_foto_di_berkas_menautkan_ke_foto_hp(self):

@@ -1017,7 +1017,8 @@ def _isi_foto(f):
     """Satu baris foto: gambar kecil + keterangan. Urutan baris = urutan di lampiran."""
     fid = e(f["id"])
     alamat = f'/foto/{fid}?v={foto_lapang.versi(f.get("nama_file"))}'
-    gambar = (f'<a href="{alamat}" target="_blank" rel="noopener">'
+    gambar = (f'<a href="{alamat}" target="_blank" rel="noopener" data-lihat-foto '
+              f'data-ket="{e(f.get("keterangan"))}">'
               f'<img src="{alamat}" alt="Foto lapangan" loading="lazy"></a>'
               if f.get("ada") else '<span class="foto-hilang">berkas foto hilang</span>')
     return (f'<div class="foto-baris">{gambar}<div>'

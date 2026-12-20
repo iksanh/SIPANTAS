@@ -20,6 +20,7 @@ bp = Blueprint("foto_hp", __name__)
 
 # Pilihan dari daftar: "0012 · 123/2026". Angka polos tetap dianggap nomor berkas.
 POLA_PILIHAN = re.compile(r"^\s*(\d+)\s*·")
+MAKS_CENTANG = 100
 
 
 def _foto(fid):
@@ -30,7 +31,7 @@ def _foto(fid):
 
 
 def _kembali(berkas_id=None, **pesan):
-    tanya = ([("berkas", berkas_id)] if berkas_id else []) + list(pesan.items())
+    tanya = ([("berkas", berkas_id)] if berkas_id else []) + [(n, v) for n, v in pesan.items() if v]
     return redirect("/foto-hp" + ("?" + up.urlencode(tanya) if tanya else ""), 303)
 
 
@@ -66,9 +67,10 @@ def _foto_satu_berkas(bid):
     isi = (f'<div class="judul"><div><h1>Foto dari HP — berkas {e(a["nomor"]) if a else f"{bid:04d}"}</h1>'
            f'{keterangan}</div><div><a class="btn" href="/foto-hp">&larr; Galeri</a> '
            f'<a class="btn" href="/berkas/{bid}#p-foto">Buka berkas</a></div></div>'
-           f'<p class="petunjuk" style="margin-bottom:.8rem">Tekan <b>Pakai</b> untuk menjadikan foto '
+           f'<p class="petunjuk" style="margin-bottom:.8rem"><b>Pakai</b> menjadikan foto '
            f'lampiran BAP. <b>Lepaskan</b> kalau fotonya salah berkas.</p>'
-           + (f'<div class="galeri">{kartu}</div>' if kartu else _kosong("Belum ada foto dari HP di berkas ini")))
+           + (_formulir(kartu, _tombol("pakai", "Pakai", "utama") + _tombol("lepas", "Lepaskan")
+                        + _tombol(*TOMBOL_HAPUS), dari=bid) if kartu else _kosong("Belum ada foto dari HP di berkas ini")))
     return web.layout("Foto dari HP", isi, g.pengguna, "/foto-hp", kabar.pesan())
 
 
@@ -160,9 +162,12 @@ def _daftar_belum(saringan, hal):
     pilihan = "".join(
         f'<option value="{r["id"]:04d} · {e(r["nomor_berkas"] or "tanpa nomor")}"></option>'
         for r in foto_hp.berkas_yang_boleh_diubah(g.k, g.pengguna))
-    return (f'<div class="kartu"><div class="badan"><p class="petunjuk" style="margin-bottom:1rem">Nomor yang '
-            f'diketik di HP tidak cocok dengan tepat satu berkas Anda. Hubungkan sendiri ke berkasnya.</p>'
-            f'{"".join(_kartu(f) for f in baris)}</div></div>'
+    tombol = ('<input name="berkas" list="pilihan-berkas" required autocomplete="off" '
+              'aria-label="Hubungkan ke berkas" placeholder="Ketik nomor berkas">'
+              + _tombol("hubungkan", "Hubungkan", "utama") + _tombol(*TOMBOL_HAPUS))
+    return (f'<p class="petunjuk" style="margin-bottom:.8rem">Nomor yang diketik di HP tidak cocok dengan '
+            f'tepat satu berkas Anda. Centang fotonya, lalu hubungkan ke berkasnya.</p>'
+            f'{_formulir("".join(_kartu(f) for f in baris), tombol, q=saringan["q"])}'
             f'<datalist id="pilihan-berkas">{pilihan}</datalist>'), hal, akhir, total
 
 
@@ -180,10 +185,35 @@ def _alamat_gambar(f):
     return f'/foto-hp/{f["id"]}/gambar?v={foto.versi(f["nama_file"])}'
 
 
-def _tombol(f, aksi, label, kelas="", tanya=""):
-    tanya = f' onsubmit="return confirm(\'{tanya}\')"' if tanya else ""
-    return (f'<form method="post" action="/foto-hp/{f["id"]}/{aksi}" style="display:inline"{tanya}>'
-            f'<button class="btn kecil {kelas}" type="submit">{label}</button></form> ')
+def _bisa(f, aksi):
+    """Boleh dan masuk akal? Dipakai rute untuk menolak, dan halaman untuk
+    menentukan foto mana yang punya kotak centang."""
+    if aksi == "hubungkan":
+        return f["berkas_id"] is None and foto_hp.milik(g.pengguna, f)
+    if f["dipakai_foto_id"] is not None:             # buang dulu dari tab Foto lapangan
+        return False
+    if aksi == "hapus":
+        return foto_hp.milik(g.pengguna, f)
+    return foto_hp.boleh_ubah_berkas(g.pengguna, f)  # pakai, lepas
+
+
+def _formulir(kartu, tombol, **medan):
+    """Kartu foto bercentang dengan satu bilah tombol untuk semua yang dicentang
+    (app.js pasangPilihFoto)."""
+    sembunyi = "".join(f'<input type="hidden" name="{n}" value="{e(v)}">' for n, v in medan.items() if v)
+    bilah = (f'<div class="foto-bilah"><label data-pilih-semua hidden><input type="checkbox"> Pilih semua</label>'
+             f'<span class="petunjuk" data-pilih-jumlah aria-live="polite">Centang fotonya dulu</span>'
+             f'<span class="foto-bilah-tombol">{tombol}</span></div>') if 'name="foto"' in kartu else ""
+    return (f'<form method="post" action="/foto-hp/aksi" data-pilih-foto>{sembunyi}{bilah}'
+            f'<div class="galeri" data-kumpulan-foto>{kartu}</div></form>')
+
+
+def _tombol(aksi, label, kelas="", tanya=""):
+    tanya = f' formnovalidate onclick="return confirm(\'{tanya}\')"' if tanya else ""
+    return f'<button class="btn kecil {kelas}" type="submit" name="aksi" value="{aksi}"{tanya}>{label}</button>'
+
+
+TOMBOL_HAPUS = ("hapus", "Hapus", "bahaya", "Hapus semua foto yang dicentang dari server?")
 
 
 def _status(f):
@@ -206,18 +236,11 @@ def _kartu(f, di_berkasnya=False):
         akurasi = f" (±{math.ceil(f['akurasi'])} m)" if f["akurasi"] is not None else ""
         lokasi = (f'<a href="https://www.google.com/maps?q={f["lat"]:.6f},{f["lon"]:.6f}" '
                   f'target="_blank" rel="noopener noreferrer">{titik}</a>{akurasi}')
-    tombol = ""
-    if f["berkas_id"] is None:
-        tombol = (f'<form method="post" action="/foto-hp/{f["id"]}/hubungkan" class="simpan-baris">'
-                  f'<input name="berkas" list="pilihan-berkas" required autocomplete="off" '
-                  f'aria-label="Hubungkan ke berkas" placeholder="Ketik nomor berkas">'
-                  f'<button class="btn kecil utama" type="submit">Hubungkan</button></form>')
-    elif f["dipakai_foto_id"] is not None:
-        tombol = '<span class="cap hijau">dipakai di BAP</span>'
-    elif foto_hp.boleh_ubah_berkas(g.pengguna, f):
-        tombol = _tombol(f, "pakai", "Pakai", "utama") + _tombol(f, "lepas", "Lepaskan")
-    if f["dipakai_foto_id"] is None and foto_hp.milik(g.pengguna, f):
-        tombol += _tombol(f, "hapus", "Hapus", tanya="Hapus foto ini dari server?")
+    tanda = '<div><span class="cap hijau">dipakai di BAP</span></div>' if f["dipakai_foto_id"] is not None else ""
+    centang = ""
+    if any(_bisa(f, x) for x in ("hubungkan", "pakai", "hapus")):
+        centang = (f'<label class="foto-centang"><input type="checkbox" name="foto" value="{f["id"]}" '
+                   f'aria-label="Pilih foto ini"></label>')
     tanggal = f'{util.tanggal_pendek(f["diambil"][:10]) or f["diambil"][:10]} {f["diambil"][11:16]}'
     catatan = f"<div>{e(f['catatan'])}</div>" if f["catatan"] else ""
     nomor, status = f'<b>{e(f["nomor_berkas"])}</b>', f"<div>{_status(f)}</div>"
@@ -226,13 +249,13 @@ def _kartu(f, di_berkasnya=False):
         nomor = "" if sama else f'<div class="petunjuk">Diketik di HP: {e(f["nomor_berkas"])}</div>'
         status = ""
     gambar = _alamat_gambar(f)
-    return (f'<div class="foto-baris" style="margin-bottom:1rem">'
-            f'<a href="{gambar}" target="_blank" rel="noopener">'
-            f'<img src="{gambar}&amp;kecil=1" alt="Foto dari HP" loading="lazy"></a>'
-            f'<div>{nomor}{catatan}'
+    ket = " · ".join(x for x in (f["nomor_berkas"], f["catatan"], f["pemotret"], f"{tanggal} WITA") if x)
+    return (f'<div class="foto-baris"><div class="foto-gambar">'
+            f'<a href="{gambar}" target="_blank" rel="noopener" data-lihat-foto data-ket="{e(ket)}">'
+            f'<img src="{gambar}&amp;kecil=1" alt="Foto dari HP" loading="lazy"></a>{centang}</div>'
+            f'<div class="foto-isi">{nomor}{catatan}'
             f'<div class="petunjuk">{e(f["pemotret"])} · {e(tanggal)} WITA · {lokasi}</div>'
-            f'{status}'
-            f'<div style="margin-top:.4rem">{tombol}</div></div></div>')
+            f'{status}{tanda}</div></div>')
 
 
 @bp.get("/foto-hp/<int:fid>/gambar")
@@ -247,14 +270,8 @@ def gambar(fid):
     return j
 
 
-@bp.post("/foto-hp/<int:fid>/hubungkan")
-def hubungkan(fid):
-    f = _foto(fid)
-    if not foto_hp.milik(g.pengguna, f):
-        abort(404)
-    if f["berkas_id"] is not None:
-        return _kembali(galat="Foto itu sudah terhubung ke berkas.")
-    tulis = request.form.get("berkas") or ""
+def _cari_berkas(tulis):
+    """(id berkas tujuan, None) atau (None, pesan galat)."""
     dipilih = POLA_PILIHAN.match(tulis)
     if dipilih:
         cocok = [r["id"] for r in foto_hp.berkas_yang_boleh_diubah(g.k, g.pengguna)
@@ -262,53 +279,57 @@ def hubungkan(fid):
     else:
         cocok = foto_hp.cocokkan(g.k, g.pengguna, tulis)
     if not cocok:
-        return _kembali(galat="Berkas itu tidak ditemukan, atau bukan berkas Anda.")
+        return None, "Berkas itu tidak ditemukan, atau bukan berkas Anda."
     if len(cocok) > 1:
-        return _kembali(galat="Ada beberapa berkas bernomor sama. Pilih salah satu dari daftar "
-                              "yang muncul saat mengetik.")
-    foto_hp.hubungkan(g.k, fid, cocok[0])
-    return _kembali(cocok[0], baik="Foto terhubung. Tekan Pakai untuk melampirkannya di BAP.")
+        return None, ("Ada beberapa berkas bernomor sama. Pilih salah satu dari daftar "
+                      "yang muncul saat mengetik.")
+    return cocok[0], None
 
 
-def _untuk_berkas(fid):
-    """Foto yang berkasnya boleh diubah pengguna ini dan belum dipakai."""
-    f = _foto(fid)
-    if f["berkas_id"] is None:
-        return f, _kembali(galat="Hubungkan fotonya ke berkas dulu.")
-    izin.pastikan_ubah(g.k, f["berkas_id"])
-    if f["dipakai_foto_id"] is not None:
-        return f, _kembali(f["berkas_id"], galat="Foto itu sudah dipakai di BAP. Buang dulu dari "
-                                                 "tab Foto lapangan.")
-    return f, None
+HASIL = {"hubungkan": "terhubung. Centang lalu tekan Pakai untuk melampirkannya di BAP",
+         "pakai": "ditambahkan ke lampiran BAP", "lepas": "dilepaskan dari berkas ini", "hapus": "dihapus"}
 
 
-@bp.post("/foto-hp/<int:fid>/pakai")
-def pakai(fid):
-    f, tolak = _untuk_berkas(fid)
-    if tolak:
-        return tolak
-    galat = foto_hp.pakai(g.k, f)
-    if galat:
-        return _kembali(f["berkas_id"], galat=galat)
-    return _kembali(f["berkas_id"], baik="Foto ditambahkan ke lampiran BAP.")
+@bp.post("/foto-hp/aksi")
+def aksi():
+    """Satu aksi untuk semua foto yang dicentang. Foto yang bukan haknya, sudah
+    dipakai di BAP, atau sudah tidak ada dilewati; sisanya tetap dikerjakan."""
+    kerja = request.form.get("aksi")
+    if kerja not in HASIL:
+        abort(400)
+    dari = ke_int(request.form.get("dari"))
+    asal = {"berkas_id": dari} if dari else {"tampil": "belum", "q": request.form.get("q", "")}
+    ids = list(dict.fromkeys(i for i in (ke_int(x) for x in request.form.getlist("foto")) if i))
+    if not ids:
+        return _kembali(**asal, galat="Centang dulu fotonya.")
+    if len(ids) > MAKS_CENTANG:
+        return _kembali(**asal, galat=f"Paling banyak {MAKS_CENTANG} foto sekali jalan.")
+    if kerja == "hubungkan":
+        tujuan, galat = _cari_berkas(request.form.get("berkas") or "")
+        if galat:
+            return _kembali(**asal, galat=galat)
 
+    jadi = 0
+    for fid in ids:
+        f = foto_hp.muat(g.k, g.pengguna, fid)
+        if f is None or not _bisa(f, kerja):
+            continue
+        if kerja == "hubungkan":
+            foto_hp.hubungkan(g.k, fid, tujuan)
+        elif kerja == "lepas":
+            foto_hp.hubungkan(g.k, fid, None)
+        elif kerja == "hapus":
+            foto_hp.hapus(g.k, f)
+        elif foto_hp.pakai(g.k, f):                  # pesan galat: filenya hilang atau rusak
+            continue
+        jadi += 1
 
-@bp.post("/foto-hp/<int:fid>/lepas")
-def lepas(fid):
-    f, tolak = _untuk_berkas(fid)
-    if tolak:
-        return tolak
-    foto_hp.hubungkan(g.k, fid, None)
-    return _kembali(f["berkas_id"], baik="Foto dilepaskan dari berkas ini.")
-
-
-@bp.post("/foto-hp/<int:fid>/hapus")
-def hapus(fid):
-    f = _foto(fid)
-    if not foto_hp.milik(g.pengguna, f):
-        abort(404)
-    if f["dipakai_foto_id"] is not None:
-        return _kembali(f["berkas_id"], galat="Foto itu sudah dipakai di BAP. Buang dulu dari "
-                                              "tab Foto lapangan.")
-    foto_hp.hapus(g.k, f)
-    return _kembali(f["berkas_id"], baik="Foto dihapus.")
+    pesan = {}
+    if jadi:
+        pesan["baik"] = f"{jadi} foto {HASIL[kerja]}."
+        if kerja == "hubungkan":
+            asal = {"berkas_id": tujuan}
+    if jadi < len(ids):
+        pesan["galat"] = (f"{len(ids) - jadi} foto dilewati: sudah dipakai di BAP, filenya bermasalah, "
+                          f"atau bukan foto Anda.")
+    return _kembali(**asal, **pesan)
