@@ -83,3 +83,11 @@ Aturan sambungan:
 **Files:** ubah `DEPLOY.md` (bagian 13).
 - [ ] Tambahkan cara uji nyata yang dijalankan pemilik di server. Pilih satu foto yang sudah `migrated`, lalu pindahkan filenya sementara (`mv` ke `/tmp`, jangan dihapus). Buka berkasnya di web dan cetak BAP. Foto harus tampil dan ikut tercetak. Setelah itu kembalikan filenya dengan `mv`.
 - [ ] Jalankan semua uji. Hanya kegagalan `uji_dokumen` dan `uji_konteks` yang boleh tersisa. Commit, gabungkan ke `main`, push, lalu catat #22 di `RIWAYAT_FITUR.md` repo mobile.
+
+## Syarat sebelum tahap 4 (dari tinjauan akhir, 2026-12-21)
+Tahap 4 (hapus file lokal) baru boleh dijalankan setelah ini dikerjakan:
+1. **Gambar kecil untuk foto BAP.** Halaman berkas sekarang memakai foto ukuran penuh sebagai pratinjau (`/foto/<id>`). Setelah file lokal dihapus, setiap kunjungan pertama mengunduh semua foto penuh dari Drive. Buat salinan kecil untuk `foto_lapang` seperti `foto_hp` (`?kecil=1`), dan ikut hapus saat fotonya dihapus.
+2. **Catat di log** setiap `Berhenti`, `Galat`, dan terutama MD5 beda di `drive_foto.isi`: tabel dan id baris saja, tanpa ID file atau token.
+3. **Bangun ulang objek Drive per utas sesudah `Berhenti`**, supaya setelan baru dari `drive_masuk` terpakai tanpa restart.
+4. **Pesan petugas:** "coba lagi sebentar lagi" hanya untuk gangguan sementara (`ex.sementara`), dan `unduhan._pastikan_ada` jangan menjawab "berkas tidak ditemukan" saat Google terganggu.
+5. Sisa kecil: uji `threading.local` tanpa tiruan `_drive`, uji isi salinan `pakai` sama persis, dan uji nyata galeri foto HP di DEPLOY.md.

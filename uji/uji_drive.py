@@ -9,6 +9,8 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -467,6 +469,7 @@ class BacaFoto(DasarDrive):
         p.start()
         self.addCleanup(p.stop)
         drive_foto._rehat_sampai = 0
+        drive_foto._gangguan = False
         self.bid = self.isi_berkas()
 
     def terunggah(self, isi=b"asli", hapus_lokal=True, hp=False):
@@ -525,6 +528,69 @@ class BacaFoto(DasarDrive):
                 self.assertEqual(u.call_count, 2)
             jam[0] += 61
             self.assertEqual(drive_foto.isi("foto_lapang", r), b"asli")
+
+    def _utas_menunggu(self, n):
+        """Jalankan n pemanggil isi() bersamaan; unduh() tertahan sampai dilepas."""
+        masuk, lepas, kunci = [], threading.Event(), threading.Lock()
+        asli = self.d.unduh
+
+        def unduh(fid):
+            with kunci:
+                masuk.append(fid)
+            lepas.wait(5)
+            return asli(fid)
+
+        hasil = []
+
+        def panggil(r):
+            try:
+                hasil.append(drive_foto.isi("foto_lapang", r))
+            except drive_foto.TidakTersedia as ex:
+                hasil.append(ex)
+        return unduh, panggil, masuk, lepas, hasil
+
+    def test_paling_banyak_tiga_serentak(self):
+        r = self.terunggah()
+        unduh, panggil, masuk, lepas, hasil = self._utas_menunggu(5)
+        with mock.patch.object(self.d, "unduh", unduh):
+            utas = [threading.Thread(target=panggil, args=(r,)) for _ in range(5)]
+            for u in utas:
+                u.start()
+            for _ in range(200):
+                if len(masuk) == 3 and len(hasil) == 2:
+                    break
+                time.sleep(0.01)
+            self.assertEqual((len(masuk), len(hasil)), (3, 2))
+            self.assertTrue(all(isinstance(x, drive_foto.TidakTersedia) and x.sementara
+                                for x in hasil))
+            lepas.set()
+            for u in utas:
+                u.join(5)
+        self.assertEqual(hasil[2:], [b"asli"] * 3)
+
+    def test_sesudah_rehat_hanya_satu_yang_mencoba(self):
+        r = self.terunggah()
+        jam = [1000.0]
+        with mock.patch.object(drive_foto.time, "monotonic", lambda: jam[0]):
+            with mock.patch.object(self.d, "unduh", side_effect=drive.Berhenti("putus")), \
+                    self.assertRaises(drive_foto.TidakTersedia):
+                drive_foto.isi("foto_lapang", r)
+            jam[0] += 61
+            unduh, panggil, masuk, lepas, hasil = self._utas_menunggu(1)
+            with mock.patch.object(self.d, "unduh", unduh):
+                pencoba = threading.Thread(target=panggil, args=(r,))
+                pencoba.start()
+                for _ in range(200):
+                    if masuk:
+                        break
+                    time.sleep(0.01)
+                with self.assertRaises(drive_foto.TidakTersedia):
+                    drive_foto.isi("foto_lapang", r)          # tidak ikut mencoba
+                self.assertEqual(len(masuk), 1)
+                lepas.set()
+                pencoba.join(5)
+            self.assertEqual(hasil, [b"asli"])
+            self.assertEqual(drive_foto.isi("foto_lapang", r), b"asli")   # pulih penuh
 
     def test_setelan_kosong_tidak_tersedia(self):
         r = self.terunggah()

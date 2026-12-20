@@ -30,8 +30,13 @@ PENGGANTI = (
     'text-anchor="middle">Muat ulang halaman sebentar lagi</text></svg>').encode()
 TIPE_PENGGANTI = "image/svg+xml"
 
+SERENTAK = 3          # pengambilan dari Drive sekaligus; utas waitress lain tetap bebas
+
 _utas = threading.local()     # objek Drive tidak aman dipakai bersama antar-utas
+_jatah = threading.BoundedSemaphore(SERENTAK)
+_kunci = threading.Lock()
 _rehat_sampai = 0.0
+_gangguan = False             # gagal terakhir belum disusul keberhasilan
 
 
 class TidakTersedia(Exception):
@@ -74,9 +79,28 @@ def _drive():
     return d
 
 
+def _boleh_mencoba():
+    """Selama rehat tidak ada yang menghubungi Google. Sesudah rehat, hanya satu
+    utas yang mencoba; yang lain menunggu hasilnya selama BATAS_WAKTU."""
+    global _rehat_sampai
+    with _kunci:
+        kini = time.monotonic()
+        if kini < _rehat_sampai:
+            return False
+        if _gangguan:
+            _rehat_sampai = kini + BATAS_WAKTU
+        return True
+
+
+def _catat(berhasil):
+    global _rehat_sampai, _gangguan
+    with _kunci:
+        _gangguan = not berhasil
+        _rehat_sampai = 0.0 if berhasil else time.monotonic() + REHAT
+
+
 def isi(tabel, r):
     """Isi foto. Melempar TidakTersedia bila tidak bisa diambil dari mana pun."""
-    global _rehat_sampai
     if _nilai(r, "nama_file"):
         try:
             with open(_jalur(tabel, r), "rb") as fh:
@@ -85,15 +109,21 @@ def isi(tabel, r):
             pass
     if not _di_drive(r):
         raise TidakTersedia("file fotonya tidak ada di server")
-    if time.monotonic() < _rehat_sampai:
+    if not _boleh_mencoba():
         raise TidakTersedia("Google Drive sedang tidak terjangkau", sementara=True)
+    if not _jatah.acquire(blocking=False):
+        raise TidakTersedia("Google Drive sedang sibuk", sementara=True)
     try:
         data = _drive().unduh(r["drive_file_id"])
+        _catat(berhasil=True)
     except drive.Berhenti:
-        _rehat_sampai = time.monotonic() + REHAT
+        _catat(berhasil=False)
         raise TidakTersedia("Google Drive sedang tidak terjangkau", sementara=True) from None
     except drive.Galat:
+        _catat(berhasil=True)          # Google menjawab; fotonya saja yang tidak ada
         raise TidakTersedia("fotonya tidak ditemukan di Google Drive") from None
+    finally:
+        _jatah.release()
     if hashlib.md5(data).hexdigest() != _nilai(r, "drive_md5"):
         raise TidakTersedia("isi foto di Google Drive tidak sama dengan catatan unggahan")
     return data
