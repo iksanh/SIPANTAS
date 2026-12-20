@@ -339,3 +339,15 @@ Setiap foto dicek: file di server ada, sudah terunggah, ada di Drive dan bukan d
 Sampah, MD5-nya sama, dan letaknya sesuai catatan. File di Drive atau di disk yang
 tidak tercatat juga ditampilkan. Baris terakhir `SEMUA COCOK` berarti salinan di
 Drive lengkap dan utuh. Bila timer sedang berjalan, ulangi sesudah timer selesai.
+
+Foto yang file lokalnya tidak ada diambil dari Drive: di halaman berkas, galeri foto
+HP, dan lampiran BAP. Bila Google terganggu, halaman menampilkan gambar pengganti dan
+BAP tidak dibuat (petugas mendapat pesan). Uji nyata sesudah memperbarui server,
+dengan satu foto yang dipindah sementara, **bukan dihapus**:
+```bash
+cd /srv/sipantas            # folder kode
+sqlite3 data/berkas.db "SELECT id, berkas_id, nama_file FROM foto_lapang WHERE drive_status='migrated' LIMIT 1;"
+sudo mv data/foto/NAMA_FILE /tmp/
+# Buka /berkas/BERKAS_ID di web: fotonya harus tampil. Cetak BAP: fotonya harus ikut.
+sudo mv /tmp/NAMA_FILE data/foto/
+```
