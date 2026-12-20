@@ -542,6 +542,81 @@ class BacaFoto(DasarDrive):
             self.assertEqual((foto.ada(r), drive_foto.ada("foto_lapang", r)), (harap, harap))
 
 
+class WebDrive(DasarDrive):
+    """Halaman web menampilkan foto yang file lokalnya sudah tidak ada."""
+
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.object(drive_foto, "_drive", return_value=self.d)
+        p.start()
+        self.addCleanup(p.stop)
+        drive_foto._rehat_sampai = 0
+        self.isi = uji_foto_hp.jpeg((800, 600))
+
+    def lepas_lokal(self, fid, tabel):
+        self.sinkron()
+        r = self.baris_foto(fid, tabel)
+        self.assertEqual(r["drive_status"], "migrated")
+        os.remove(ds.TABEL[tabel](r["nama_file"]))
+
+    def test_foto_bap_dari_drive_dan_izin_di_depan(self):
+        fid = self.foto_bap(self.isi_berkas(), self.isi)
+        self.lepas_lokal(fid, "foto_lapang")
+        with self.web().get(f"/foto/{fid}") as j:
+            self.assertEqual((j.status_code, j.get_data()), (200, self.isi))
+        with mock.patch.object(self.d, "unduh", side_effect=AssertionError("Drive dipanggil")):
+            self.assertIn(self.web("siti").get(f"/foto/{fid}").status_code, (403, 404))
+
+    def test_foto_hp_dan_gambar_kecil_dari_drive(self):
+        fid = self.foto_dari_hp(isi=self.isi)
+        self.lepas_lokal(fid, "foto_hp")
+        c = self.web()
+        with c.get(f"/foto-hp/{fid}/gambar") as j:
+            self.assertEqual((j.status_code, j.get_data()), (200, self.isi))
+        for _ in range(2):
+            with c.get(f"/foto-hp/{fid}/gambar?kecil=1") as j:
+                self.assertEqual((j.status_code, j.mimetype), (200, "image/jpeg"))
+                with uji_foto_hp.Image.open(io.BytesIO(j.get_data())) as g:
+                    self.assertEqual(max(g.size), foto_hp.SISI_KECIL)
+        self.assertEqual(len(os.listdir(os.path.join(foto_hp.DIR, "kecil"))), 1)
+        with mock.patch.object(self.d, "unduh", side_effect=AssertionError("Drive dipanggil")):
+            self.assertEqual(self.web("siti").get(f"/foto-hp/{fid}/gambar").status_code, 404)
+
+    def test_google_mati_gambar_pengganti(self):
+        bap = self.foto_bap(self.isi_berkas(), self.isi)
+        hp = self.foto_dari_hp(isi=self.isi)
+        self.lepas_lokal(bap, "foto_lapang")
+        self.lepas_lokal(hp, "foto_hp")
+        c = self.web()
+        with mock.patch.object(self.d, "unduh", side_effect=drive.Berhenti("putus")):
+            for alamat in (f"/foto/{bap}", f"/foto-hp/{hp}/gambar", f"/foto-hp/{hp}/gambar?kecil=1"):
+                with self.subTest(alamat=alamat), c.get(alamat) as j:
+                    self.assertEqual((j.status_code, j.mimetype), (200, "image/svg+xml"))
+                    self.assertIn("no-store", j.headers["Cache-Control"])
+
+    def test_tidak_ada_di_mana_pun_404(self):
+        bap = self.foto_bap(self.isi_berkas(), self.isi)
+        hp = self.foto_dari_hp(isi=self.isi)
+        os.remove(foto.jalur(self.baris_foto(bap)["nama_file"]))
+        os.remove(foto_hp.jalur(self.baris_foto(hp, "foto_hp")["nama_file"]))
+        c = self.web()
+        for alamat in (f"/foto/{bap}", f"/foto-hp/{hp}/gambar", f"/foto-hp/{hp}/gambar?kecil=1"):
+            with self.subTest(alamat=alamat):
+                self.assertEqual(c.get(alamat).status_code, 404)
+
+    def test_pakai_foto_hp_yang_hanya_ada_di_drive(self):
+        bid = self.isi_berkas()
+        hp = self.foto_dari_hp(bid, isi=self.isi)
+        self.lepas_lokal(hp, "foto_hp")
+        with self.koneksi() as k:
+            galat = foto_hp.pakai(k, self.baris_foto(hp, "foto_hp"))
+        self.assertIsNone(galat)
+        baru = self.sql("SELECT nama_file FROM foto_lapang WHERE berkas_id=?", bid)
+        self.assertEqual(len(baru), 1)
+        with open(foto.jalur(baru[0]["nama_file"]), "rb") as fh:
+            self.assertTrue(fh.read())
+
+
 try:
     from googleapiclient.http import HttpMockSequence
 except ImportError:

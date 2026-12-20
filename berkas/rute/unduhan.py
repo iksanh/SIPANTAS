@@ -12,8 +12,8 @@ import urllib.parse as up
 
 from flask import Blueprint, Response, abort, g, request
 
-from .. import izin, web
-from ..dokumen import foto, pdf, terbitkan
+from .. import drive_foto, izin, web
+from ..dokumen import pdf, terbitkan
 
 bp = Blueprint("unduhan", __name__)
 
@@ -72,17 +72,19 @@ def unduh(nama):
 
 @bp.get("/foto/<int:fid>")
 def lihat_foto(fid):
-    r = g.k.execute("SELECT nama_file, berkas_id FROM foto_lapang WHERE id=?",
-                    (fid,)).fetchone()
-    if r is not None:
-        izin.pastikan_lihat(g.k, r["berkas_id"])
-    penuh = foto.jalur(r["nama_file"]) if r else ""
-    if not penuh or not os.path.isfile(penuh):
+    r = g.k.execute("SELECT * FROM foto_lapang WHERE id=?", (fid,)).fetchone()
+    if r is None:
         return _teks("foto tidak ditemukan", 404)
-    tipe = mimetypes.guess_type(penuh)[0] or "application/octet-stream"
-    with open(penuh, "rb") as fh:
-        return Response(fh.read(), 200, {"Content-Type": tipe,
-                                         "Cache-Control": "private, max-age=86400"})
+    izin.pastikan_lihat(g.k, r["berkas_id"])      # sebelum Drive dihubungi
+    try:
+        isi = drive_foto.isi("foto_lapang", r)
+    except drive_foto.TidakTersedia as ex:
+        if not ex.sementara:
+            return _teks("foto tidak ditemukan", 404)
+        return Response(drive_foto.PENGGANTI, 200, {"Content-Type": drive_foto.TIPE_PENGGANTI,
+                                                    "Cache-Control": "no-store"})
+    tipe = mimetypes.guess_type(r["nama_file"])[0] or "application/octet-stream"
+    return Response(isi, 200, {"Content-Type": tipe, "Cache-Control": "private, max-age=86400"})
 
 
 @bp.get("/pratinjau/<path:nama>")

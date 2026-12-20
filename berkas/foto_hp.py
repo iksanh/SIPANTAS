@@ -39,22 +39,31 @@ def _jalur_kecil(nama_file):
     return os.path.join(DIR, "kecil", os.path.basename(nama_file or ""))
 
 
-def gambar_kecil(nama_file):
-    """Jalur gambar kecil untuk galeri, dibuat saat pertama kali dibuka.
-    Foto aslinya yang dipakai kalau pengecilannya gagal."""
-    asli, kecil = jalur(nama_file), _jalur_kecil(nama_file)
-    if os.path.isfile(kecil) or foto.Image is None or not os.path.isfile(asli):
-        return kecil if os.path.isfile(kecil) else asli
+def gambar_kecil(f):
+    """Isi gambar kecil untuk galeri, dibuat saat pertama kali dibuka dari foto
+    aslinya, di disk atau di Drive. Foto aslinya yang dipakai kalau pengecilannya
+    gagal. Melempar drive_foto.TidakTersedia bila aslinya tidak bisa diambil."""
+    from . import drive_foto                       # drive_foto juga memakai modul ini
+    kecil = _jalur_kecil(f["nama_file"])
+    try:
+        with open(kecil, "rb") as fh:
+            return fh.read()
+    except OSError:
+        pass
+    asli = drive_foto.isi("foto_hp", f)
+    if foto.Image is None:
+        return asli
     # Ditulis ke nama sementara dulu: dua permintaan bisa datang berbarengan
     sementara = f"{kecil}.{secrets.token_hex(4)}"
     try:
         os.makedirs(os.path.dirname(kecil), exist_ok=True)
-        with foto.Image.open(asli) as g:
+        with foto.Image.open(io.BytesIO(asli)) as g:
             g = foto.ImageOps.exif_transpose(g).convert("RGB")
             g.thumbnail((SISI_KECIL, SISI_KECIL))
             g.save(sementara, "JPEG", quality=80)
         os.replace(sementara, kecil)
-        return kecil
+        with open(kecil, "rb") as fh:
+            return fh.read()
     except Exception:                                              # noqa: BLE001
         _hapus_file(sementara)
         return asli
@@ -323,12 +332,14 @@ def tambahkan(k, f, berkas_id):
 
 def pakai(k, f, berkas_id=None):
     """Salin ke lampiran BAP. Kembalikan None bila berhasil, atau pesan galat."""
+    from . import drive_foto                       # drive_foto juga memakai modul ini
     berkas_id = berkas_id or f["berkas_id"]
     try:
-        with open(jalur(f["nama_file"]), "rb") as fh:
-            isi = fh.read()
-    except OSError:
-        return "File fotonya tidak ditemukan di server."
+        isi = drive_foto.isi("foto_hp", f)
+    except drive_foto.TidakTersedia as ex:
+        if not drive_foto.ada("foto_hp", f):
+            return "File fotonya tidak ditemukan di server."
+        return f"Foto tidak bisa diambil: {ex}."
     galat = foto.simpan(k, berkas_id, f["nama_file"], isi, f["catatan"] or "")
     if galat:
         return galat

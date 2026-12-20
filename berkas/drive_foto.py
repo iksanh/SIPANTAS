@@ -20,6 +20,16 @@ BERES = "migrated"
 BATAS_WAKTU = 15     # detik
 REHAT = 60           # detik
 
+# Ditampilkan di tempat foto saat Google terganggu. Tidak boleh disimpan peramban.
+PENGGANTI = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360">'
+    '<rect width="480" height="360" fill="#eceff1"/>'
+    '<text x="240" y="172" font-family="sans-serif" font-size="20" fill="#455a64" '
+    'text-anchor="middle">Foto sedang tidak bisa diambil</text>'
+    '<text x="240" y="202" font-family="sans-serif" font-size="16" fill="#607d8b" '
+    'text-anchor="middle">Muat ulang halaman sebentar lagi</text></svg>').encode()
+TIPE_PENGGANTI = "image/svg+xml"
+
 _utas = threading.local()     # objek Drive tidak aman dipakai bersama antar-utas
 _rehat_sampai = 0.0
 

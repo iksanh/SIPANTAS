@@ -9,9 +9,9 @@ import math
 import re
 import urllib.parse as up
 
-from flask import Blueprint, abort, g, redirect, request, send_file
+from flask import Blueprint, Response, abort, g, redirect, request
 
-from .. import foto_hp, izin, kabar, util, web
+from .. import drive_foto, foto_hp, izin, kabar, util, web
 from ..dokumen import foto
 from ..util import ke_int
 from ..web import e
@@ -302,14 +302,16 @@ def _kartu(f, di_berkasnya=False):
 
 @bp.get("/foto-hp/<int:fid>/gambar")
 def gambar(fid):
-    f = _foto(fid)
-    letak = foto_hp.gambar_kecil if request.args.get("kecil") else foto_hp.jalur
+    f = _foto(fid)                                 # izin diperiksa sebelum Drive dihubungi
     try:
-        j = send_file(letak(f["nama_file"]), mimetype="image/jpeg", max_age=86400)
-    except OSError:
-        abort(404)
-    j.headers["Cache-Control"] = "private, max-age=86400"
-    return j
+        isi = foto_hp.gambar_kecil(f) if request.args.get("kecil") else drive_foto.isi("foto_hp", f)
+    except drive_foto.TidakTersedia as ex:
+        if not ex.sementara:
+            abort(404)
+        return Response(drive_foto.PENGGANTI, 200, {"Content-Type": drive_foto.TIPE_PENGGANTI,
+                                                    "Cache-Control": "no-store"})
+    return Response(isi, 200, {"Content-Type": "image/jpeg",
+                               "Cache-Control": "private, max-age=86400"})
 
 
 def _cari_berkas(tulis):
