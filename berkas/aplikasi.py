@@ -17,11 +17,11 @@ from urllib.parse import quote, urlparse
 from flask import Flask, Response, abort, g, redirect, request
 
 from . import db, izin, jalur, sesi, web
-from .rute import (auth, berkas, foto_hp, hp, pengaturan, pradaftar, referensi, sinkron,
-                   template, unduhan, unggah)
+from .rute import (auth, berkas, foto_hp, hp, pengaturan, pradaftar, privasi, referensi,
+                   sinkron, template, unduhan, unggah)
 
 # Endpoint yang boleh dibuka tanpa masuk.
-BEBAS = {"auth.halaman_masuk", "auth.masuk", "static"}
+BEBAS = {"auth.halaman_masuk", "auth.masuk", "privasi.halaman", "static"}
 
 # Batas kasar badan permintaan unggahan — foto dari ponsel gampang besar.
 MAKS_UNGGAH = 120 * 1024 * 1024
@@ -179,6 +179,7 @@ def buat_aplikasi():
             k.close()
 
     app.register_blueprint(auth.bp)
+    app.register_blueprint(privasi.bp)
     app.register_blueprint(pradaftar.bp)
     app.register_blueprint(berkas.bp)
     app.register_blueprint(referensi.bp)

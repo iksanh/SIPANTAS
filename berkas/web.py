@@ -476,7 +476,7 @@ def halaman_masuk(galat=None):
     </form>
   </div></div>
   <p class="petunjuk" style="text-align:center;margin-top:.8rem">
-    Kantor Pertanahan Kabupaten Bone Bolango</p>
+    Kantor Pertanahan Kabupaten Bone Bolango<br><a href="/privasi">Kebijakan privasi</a></p>
 </div>"""
     return layout("Masuk", isi)
 
