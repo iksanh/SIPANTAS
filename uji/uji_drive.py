@@ -493,6 +493,22 @@ class KlienGoogle(unittest.TestCase):
         for potong in (b'"id": "F1"', b'"INDUK"', b"isi", b"image/jpeg"):
             self.assertIn(potong, badan)
 
+    def test_unduh_mengembalikan_isi(self):
+        self.http = HttpMockSequence([({"status": "200"}, b"isi foto")])
+        self.assertEqual(drive.Drive(self.http).unduh("F1"), b"isi foto")
+        self.assertIn("alt=media", self.http.request_sequence[0][0])
+
+    def test_unduh_404_tidak_ada(self):
+        with self.assertRaises(drive.TidakAda):
+            self.klien(self.galat(404, "notFound")).unduh("F1")
+
+    def test_sambung_meneruskan_batas_waktu_dan_ulang(self):
+        for n in drive.SETELAN:
+            self.enterContext(mock.patch.dict(os.environ, {n: "x"}))
+        with mock.patch.object(drive, "dari_kredensial") as dk:
+            drive.sambung(batas_waktu=15, ulang=0)
+        self.assertEqual(dk.call_args.kwargs, {"batas_waktu": 15, "ulang": 0})
+
     def test_daftar_membaca_semua_halaman(self):
         hasil = self.klien(
             (200, {"nextPageToken": "H2", "files": [

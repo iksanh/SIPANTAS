@@ -70,8 +70,10 @@ def terjemahkan(galat):
     return Galat(f"ditolak Drive ({kode} {alasan})".rstrip(" )") + ")")
 
 
-def sambung():
-    """Drive menurut setelan. Objeknya tidak aman dipakai beberapa utas sekaligus."""
+def sambung(batas_waktu=BATAS_WAKTU, ulang=ULANG):
+    """Drive menurut setelan. Objeknya tidak aman dipakai beberapa utas sekaligus.
+    Pembaca di web memakai batas waktu pendek tanpa ulangan, supaya utasnya
+    tidak tertahan lama saat Google terganggu."""
     if not aktif():
         raise Berhenti("setelan DRIVE_* belum lengkap")
     from google.oauth2.credentials import Credentials
@@ -79,19 +81,20 @@ def sambung():
         None, refresh_token=konfigurasi.ambil("DRIVE_REFRESH_TOKEN").strip(),
         client_id=konfigurasi.ambil("DRIVE_CLIENT_ID").strip(),
         client_secret=konfigurasi.ambil("DRIVE_CLIENT_SECRET").strip(),
-        token_uri=URL_TOKEN, scopes=[SCOPE]))
+        token_uri=URL_TOKEN, scopes=[SCOPE]), batas_waktu=batas_waktu, ulang=ulang)
 
 
-def dari_kredensial(kredensial):
+def dari_kredensial(kredensial, batas_waktu=BATAS_WAKTU, ulang=ULANG):
     import google_auth_httplib2
     import httplib2
     return Drive(google_auth_httplib2.AuthorizedHttp(
-        kredensial, http=httplib2.Http(timeout=BATAS_WAKTU)))
+        kredensial, http=httplib2.Http(timeout=batas_waktu)), ulang=ulang)
 
 
 class Drive:
-    def __init__(self, http):
+    def __init__(self, http, ulang=ULANG):
         from googleapiclient.discovery import build
+        self._ulang = ulang
         # static_discovery: daftar rutenya dari paket, bukan diunduh tiap kali.
         self._f = build("drive", "v3", http=http, static_discovery=True, cache_discovery=False)
 
@@ -100,7 +103,7 @@ class Drive:
         from google.auth.exceptions import GoogleAuthError, RefreshError
         from googleapiclient.errors import HttpError
         try:
-            return permintaan.execute(num_retries=ULANG)
+            return permintaan.execute(num_retries=self._ulang)
         except HttpError as ex:
             raise terjemahkan(ex) from None
         except RefreshError:
@@ -135,6 +138,10 @@ class Drive:
         if lama != [induk]:
             ubah = {"addParents": induk, "removeParents": ",".join(x for x in lama if x != induk)}
         self._jalankan(self._f.files().update(fileId=fid, body={"name": nama}, fields="id", **ubah))
+
+    def unduh(self, fid):
+        """Isi file. Foto lapangan cukup kecil untuk dibaca sekaligus."""
+        return self._jalankan(self._f.files().get_media(fileId=fid))
 
     def daftar(self):
         """Semua file dan folder yang terlihat aplikasi ini, termasuk yang di Sampah.
