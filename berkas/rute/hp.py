@@ -9,10 +9,10 @@ di sini WAJIB memeriksa tokennya sendiri lewat _token_dari_kepala().
 import math
 import re
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, Response, g, jsonify, request
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from .. import db, foto_hp, token_hp
+from .. import db, foto_hp, izin, koreksi, token_hp
 
 bp = Blueprint("hp", __name__, url_prefix="/api/hp")
 
@@ -160,3 +160,68 @@ def kirim_foto():
         return _galat("foto_rusak", 400)
     r = foto_hp.simpan(g.k, p, data, isi)
     return jsonify(id=r["id"], terhubung=r["berkas_id"] is not None)
+
+
+# ------------------------------------------------------------ koreksi Koorsub
+# Dokumen yang ditandai Siap koreksi di web (berkas/koreksi.py). Hanya Koorsub,
+# dan admin yang menggantikannya. PDF-nya berisi data pemohon: tidak disinggah.
+_KODE_STATUS = {"permintaan_salah": 400, "pdf_rusak": 400, "terlalu_besar": 413, "tidak_ada": 404,
+                "sudah_diperiksa": 409, "dibatalkan": 409}
+_KOLOM_DAFTAR = ("id", "berkas_id", "nomor_berkas", "nama_pemohon", "jenis", "putaran", "dibuat_pada")
+
+
+def _koorsub():
+    """(pengguna, None) atau (None, jawaban galat)."""
+    p = token_hp.muat(g.k, _token_dari_kepala())
+    if not p:
+        return None, _galat("token_tidak_berlaku", 401)
+    if not izin.koorsub(p):
+        return None, _galat("bukan_koorsub", 403)
+    return p, None
+
+
+@bp.get("/koreksi")
+def daftar_koreksi():
+    p, galat = _koorsub()
+    if galat:
+        return galat
+    return jsonify(koreksi=[{x: r[x] for x in _KOLOM_DAFTAR} for r in koreksi.menunggu(g.k)])
+
+
+@bp.get("/koreksi/<int:kid>/pdf")
+def pdf_koreksi(kid):
+    p, galat = _koorsub()
+    if galat:
+        return galat
+    r = koreksi.muat(g.k, kid)
+    if r is None:
+        return _galat("tidak_ada", 404)
+    try:
+        with open(koreksi.jalur(r["file_pdf"]), "rb") as fh:
+            isi = fh.read()
+    except OSError:
+        return _galat("tidak_ada", 404)
+    return Response(isi, 200, {"Content-Type": "application/pdf", "Cache-Control": "no-store"})
+
+
+@bp.post("/koreksi/<int:kid>")
+def jawab_koreksi(kid):
+    """hasil (setuju|perbaikan), komentar, dan file `koreksi` (PDF bercoretan).
+    Aman diulang WorkManager: lihat koreksi.jawab()."""
+    p, galat = _koorsub()
+    if galat:
+        return galat
+    request.max_content_length = koreksi.MAKS_PDF + MAKS_ISIAN
+    try:
+        hasil = request.form.get("hasil", "")
+        komentar = request.form.get("komentar", "")
+        berkas = request.files.get("koreksi")
+        isi = berkas.read() if berkas else None
+    except RequestEntityTooLarge:
+        return _galat("terlalu_besar", 413)
+    try:
+        r = koreksi.jawab(g.k, kid, p["id"], hasil, komentar, isi)
+    except ValueError as ex:
+        kode = str(ex)
+        return _galat(kode, _KODE_STATUS.get(kode, 400))
+    return jsonify(id=r["id"], status=r["status"])

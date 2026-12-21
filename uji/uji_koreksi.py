@@ -3,6 +3,7 @@
 
     python -m unittest uji.uji_koreksi
 """
+import io
 import os
 import shutil
 import sys
@@ -260,6 +261,105 @@ class UjiWeb(DasarKoreksi):
         j = self.petugas("koreksi_baca").get(f"/berkas/{bid}")
         self.assertEqual(j.status_code, 200)
         self.assertNotIn('form="form-koreksi"', j.get_data(as_text=True))
+
+
+class UjiApi(DasarKoreksi):
+    """Jalur HP: klien polos tanpa kuki, masuk dengan token Bearer."""
+
+    def setUp(self):
+        super().setUp()
+        from flask.testing import FlaskClient
+        from berkas import token_hp
+        token_hp.lupakan_kegagalan()
+        self.c = FlaskClient(self.app, self.app.response_class, use_cookies=False)
+        self.sql("DELETE FROM token_hp")
+        self.sql("DELETE FROM pengguna WHERE username IN ('koor','biasa')")
+        for un, peran in (("koor", izin.KOORSUB), ("biasa", izin.PETUGAS)):
+            self.sql("INSERT INTO pengguna (nama,username,sandi_hash,peran) VALUES (?,?,?,?)",
+                     un.title(), un, db.hash_sandi("rahasia1"), peran)
+
+    def token(self, un="koor"):
+        j = self.c.post("/api/hp/masuk", json={"username": un, "sandi": "rahasia1"})
+        self.assertEqual(j.status_code, 200)
+        return {"Authorization": "Bearer " + j.json["token"]}
+
+    def kirim(self, kid, kepala, **data):
+        if "koreksi" in data:
+            data["koreksi"] = (io.BytesIO(data["koreksi"]), "koreksi.pdf")
+        return self.c.post(f"/api/hp/koreksi/{kid}", headers=kepala, data=data,
+                           content_type="multipart/form-data")
+
+    def test_api_daftar_untuk_koorsub(self):
+        bid = self.berkas()
+        b = self.putaran(bid)
+        j = self.c.get("/api/hp/koreksi", headers=self.token())
+        self.assertEqual(j.status_code, 200)
+        mine = [x for x in j.json["koreksi"] if x["berkas_id"] == bid]
+        self.assertEqual([x["id"] for x in mine], [x["id"] for x in b])
+        self.assertEqual(set(mine[0]), {"id", "berkas_id", "nomor_berkas", "nama_pemohon",
+                                        "jenis", "putaran", "dibuat_pada"})
+        self.assertEqual(mine[0]["nama_pemohon"], "Uji Penerima")
+
+    def test_api_petugas_403(self):
+        j = self.c.get("/api/hp/koreksi", headers=self.token("biasa"))
+        self.assertEqual((j.status_code, j.json["galat"]), (403, "bukan_koorsub"))
+
+    def test_api_tanpa_token_401(self):
+        j = self.c.get("/api/hp/koreksi")
+        self.assertEqual((j.status_code, j.json["galat"]), (401, "token_tidak_berlaku"))
+        self.assertEqual(self.c.get("/api/hp/koreksi/1/pdf").status_code, 401)
+        self.assertEqual(self.kirim(1, {}, hasil="setuju").status_code, 401)
+
+    def test_api_unduh_pdf(self):
+        kid = self.putaran(self.berkas())[0]["id"]
+        j = self.c.get(f"/api/hp/koreksi/{kid}/pdf", headers=self.token())
+        self.assertEqual((j.status_code, j.mimetype, j.data), (200, "application/pdf", PDF))
+        j = self.c.get("/api/hp/koreksi/999999/pdf", headers=self.token())
+        self.assertEqual((j.status_code, j.json["galat"]), (404, "tidak_ada"))
+
+    def test_api_jawab_perbaikan(self):
+        a = self.klien(masuk=True)
+        bid = self.buat_berkas(a)
+        kid = self.putaran(bid)[0]["id"]
+        j = self.kirim(kid, self.token(), hasil="perbaikan", komentar="typo NIK",
+                       koreksi=PDF + b" coretan")
+        self.assertEqual(j.status_code, 200, j.get_data(as_text=True))
+        self.assertEqual(j.json["status"], "perbaikan")
+        h = a.get(f"/berkas/{bid}").get_data(as_text=True)
+        self.assertIn("typo NIK", h)
+        self.assertIn("Koor", h)
+        self.assertNotIn(kid, [x["id"] for x in self.c.get("/api/hp/koreksi", headers=self.token()).json["koreksi"]])
+
+    def test_api_jawab_ulang_200(self):
+        kid = self.putaran(self.berkas())[0]["id"]
+        t = self.token()
+        self.assertEqual(self.kirim(kid, t, hasil="setuju").status_code, 200)
+        self.assertEqual(self.kirim(kid, t, hasil="setuju").status_code, 200)
+        j = self.kirim(kid, t, hasil="perbaikan", koreksi=PDF)
+        self.assertEqual((j.status_code, j.json["galat"]), (409, "sudah_diperiksa"))
+
+    def test_api_jawab_batal_409(self):
+        bid = self.berkas()
+        kid = self.putaran(bid)[0]["id"]
+        self.putaran(bid)
+        j = self.kirim(kid, self.token(), hasil="setuju")
+        self.assertEqual((j.status_code, j.json["galat"]), (409, "dibatalkan"))
+
+    def test_api_permintaan_salah(self):
+        kid = self.putaran(self.berkas())[0]["id"]
+        t = self.token()
+        j = self.kirim(kid, t, hasil="perbaikan")
+        self.assertEqual((j.status_code, j.json["galat"]), (400, "permintaan_salah"))
+        j = self.kirim(kid, t, hasil="perbaikan", koreksi=b"bukan pdf")
+        self.assertEqual((j.status_code, j.json["galat"]), (400, "pdf_rusak"))
+        j = self.kirim(999999, t, hasil="setuju")
+        self.assertEqual((j.status_code, j.json["galat"]), (404, "tidak_ada"))
+
+    def test_api_terlalu_besar_413(self):
+        kid = self.putaran(self.berkas())[0]["id"]
+        with mock.patch.object(koreksi, "MAKS_PDF", 1024):
+            j = self.kirim(kid, self.token(), hasil="perbaikan", koreksi=PDF + b"x" * 4096)
+        self.assertEqual((j.status_code, j.json["galat"]), (413, "terlalu_besar"))
 
 
 if __name__ == "__main__":

@@ -135,7 +135,9 @@ def jawab(k, kid, pengguna_id, hasil, komentar, isi_pdf):
     isi_pdf = isi_pdf or None
     if hasil == "perbaikan" and not isi_pdf:
         raise ValueError("permintaan_salah")
-    if isi_pdf is not None and (len(isi_pdf) > MAKS_PDF or not isi_pdf.startswith(b"%PDF")):
+    if isi_pdf is not None and len(isi_pdf) > MAKS_PDF:
+        raise ValueError("terlalu_besar")
+    if isi_pdf is not None and not isi_pdf.startswith(b"%PDF"):
         raise ValueError("pdf_rusak")
     r = muat(k, kid)
     if r is None:
