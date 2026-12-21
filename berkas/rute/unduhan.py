@@ -12,7 +12,7 @@ import urllib.parse as up
 
 from flask import Blueprint, Response, abort, g, request
 
-from .. import drive_foto, izin, web
+from .. import drive_foto, izin, koreksi, web
 from ..dokumen import pdf, terbitkan
 
 bp = Blueprint("unduhan", __name__)
@@ -85,6 +85,26 @@ def lihat_foto(fid):
                                                     "Cache-Control": "no-store"})
     tipe = mimetypes.guess_type(r["nama_file"])[0] or "application/octet-stream"
     return Response(isi, 200, {"Content-Type": tipe, "Cache-Control": "private, max-age=86400"})
+
+
+@bp.get("/koreksi/<int:kid>/<jenis>")
+def pdf_koreksi(kid, jenis):
+    """PDF yang dibekukan untuk Koorsub (asli) atau PDF bercoretannya (koreksi).
+    Berisi data pemohon, jadi tidak disimpan di singgahan peramban."""
+    r = koreksi.muat(g.k, kid)
+    if r is None or jenis not in ("asli", "koreksi"):
+        abort(404)
+    izin.pastikan_lihat(g.k, r["berkas_id"])
+    nama = r["file_pdf"] if jenis == "asli" else r["file_koreksi"]
+    if not nama:
+        abort(404)
+    try:
+        with open(koreksi.jalur(nama), "rb") as fh:
+            isi = fh.read()
+    except OSError:
+        abort(404)
+    return _lampiran(isi, "application/pdf", nama, "inline",
+                     {"Cache-Control": "private, no-store"})
 
 
 @bp.get("/pratinjau/<path:nama>")

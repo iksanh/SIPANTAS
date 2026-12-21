@@ -1537,7 +1537,8 @@ Yang dikosongkan tidak ikut tercetak.</p>
 
     # Form cetak harus berada DI LUAR form-berkas: peramban membuang form bersarang.
     form_cetak = ("" if baru or not boleh_ubah else
-                  f'<form id="form-cetak" method="post" action="/berkas/{d["id"]}/cetak"></form>')
+                  f'<form id="form-cetak" method="post" action="/berkas/{d["id"]}/cetak"></form>'
+                  f'<form id="form-koreksi" method="post" action="/berkas/{d["id"]}/siap-koreksi"></form>')
     nama_judul = penerima.get("nama") or "Berkas baru"
     buka_kunci = "" if boleh_ubah else '<fieldset disabled class="baca-saja">'
     tutup_kunci = "" if boleh_ubah else "</fieldset>"
@@ -1649,7 +1650,38 @@ yang terisi; nomor dan tanggal pelaksanaannya ditulis tangan.</div>""")
 <ul class="daftar-periksa">{li}</ul></div></div>
 
 <div class="kartu"><h2>Cetak dokumen</h2><div class="badan">{tombol_cetak}</div></div>
+{_kartu_koreksi(d.get("_koreksi") or [], boleh_ubah)}
 {riwayat}"""
+
+
+def _kartu_koreksi(riwayat, boleh_ubah):
+    """Kartu Koreksi Koorsub: tombol Siap koreksi dan hasil tiap putaran
+    (berkas/koreksi.py). Tombolnya mengirim form-koreksi yang ada di luar
+    form-berkas, seperti tombol Cetak."""
+    from . import koreksi
+    tombol = ("" if not boleh_ubah else
+              '<button class="btn" type="submit" form="form-koreksi">Siap koreksi</button>'
+              '<div class="petunjuk" style="margin-top:.6rem">BAP, Risalah, dan SK dibuat '
+              '<b>tanpa nomor</b> lalu dikirim ke Koorsub untuk diperiksa di SIPANTAS Mobile. '
+              'Tekan lagi setelah data diperbaiki; putaran yang masih menunggu diganti.</div>')
+    baris = []
+    for r in riwayat:
+        tautan = f'<a class="btn kecil" href="/koreksi/{r["id"]}/asli">PDF diperiksa</a>'
+        if r["file_koreksi"]:
+            tautan += f' <a class="btn kecil utama" href="/koreksi/{r["id"]}/koreksi">PDF koreksi</a>'
+        oleh = (f'{e(r["nama_pemeriksa"] or "-")}<br><span class="petunjuk">{e(r["diperiksa_pada"])}</span>'
+                if r["diperiksa_pada"] else '<span class="petunjuk">-</span>')
+        baris.append(
+            f'<tr><td>{r["putaran"]}</td><td>{e(koreksi.JUDUL.get(r["jenis"], r["jenis"]))}</td>'
+            f'<td>{e(koreksi.LABEL_STATUS.get(r["status"], r["status"]))}</td><td>{oleh}</td>'
+            f'<td>{e(r["komentar"] or "")}</td><td style="white-space:nowrap">{tautan}</td></tr>')
+    tabel = ("" if not baris else
+             '<div class="tabel-bungkus" style="margin-top:.8rem"><table><thead><tr><th>Putaran</th>'
+             '<th>Dokumen</th><th>Status</th><th>Pemeriksa</th><th>Komentar</th><th>Buka</th>'
+             f'</tr></thead><tbody>{"".join(baris)}</tbody></table></div>')
+    if not tombol and not tabel:
+        return ""
+    return f'<div class="kartu"><h2>Koreksi Koorsub</h2><div class="badan">{tombol}{tabel}</div></div>'
 
 
 # ----------------------------------------------------------------- pradaftar

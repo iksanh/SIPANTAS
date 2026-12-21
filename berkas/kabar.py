@@ -79,6 +79,8 @@ PESAN = {
     "anggota_hapus": ("baik", "<b>Anggota panitia dihapus.</b>"),
     "template": ("baik", "<b>Template diganti.</b> Yang lama tersimpan sebagai cadangan."),
     "template_pulih": ("baik", "<b>Template dikembalikan</b> dari cadangan."),
+    "koreksi_dikirim": ("baik", "<b>Dokumen dikirim ke Koorsub.</b> Hasil koreksinya muncul "
+                                "di kartu Koreksi Koorsub di bawah."),
     "galat_cetak": ("galat", "<b>Dokumen tidak bisa dicetak</b> karena masih ada kesalahan."),
     "bersih": ("baik", "<b>Penyimpanan dirapikan.</b>"),
     "bersih_kosong": ("baik", "<b>Tidak ada yang perlu dibuang.</b> Penyimpanannya "

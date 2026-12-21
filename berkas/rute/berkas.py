@@ -10,7 +10,8 @@ import urllib.parse as up
 
 from flask import Blueprint, g, jsonify, redirect, request
 
-from .. import aiw, formulir, foto_hp, izin, kabar, pbt, referensi, riwayat_teks, unggah, web
+from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, pbt, referensi, riwayat_teks,
+               unggah, web)
 from ..dokumen import foto, konteks, sk_kolektif, terbitkan
 from ..util import ke_int
 from .unduhan import DOCX, _lampiran
@@ -57,6 +58,7 @@ def _halaman_satu(bid, terbit_hasil=None):
     if not d:
         return redirect("/berkas", 303)
     d["_terbit"] = formulir.terbit(g.k, bid)
+    d["_koreksi"] = koreksi.riwayat(g.k, bid)
     return web.halaman_form(g.k, g.pengguna, d, referensi.semua(g.k),
                             konteks.periksa(g.k, bid), terbit_hasil, kabar.pesan(),
                             boleh_ubah=izin.boleh_ubah(g.pengguna, pemilik))
@@ -199,6 +201,19 @@ def hapus(bid):
 
 
 # -------------------------------------------------------------------- cetak
+@bp.post("/berkas/<int:bid>/siap-koreksi")
+def siap_koreksi(bid):
+    """Bekukan BAP, Risalah, dan SK sebagai PDF untuk diperiksa Koorsub di HP."""
+    izin.pastikan_ubah(g.k, bid)
+    try:
+        koreksi.buat_putaran(g.k, bid, g.pengguna["id"])
+    except Exception as ex:                                           # noqa: BLE001
+        g.k.rollback()
+        return redirect(f"/berkas/{bid}?" + up.urlencode({"galat": f"Siap koreksi gagal: {ex}"})
+                        + "#p-terbit", 303)
+    return redirect(f"/berkas/{bid}?pesan=koreksi_dikirim#p-terbit", 303)
+
+
 @bp.post("/berkas/<int:bid>/cetak")
 def cetak(bid):
     """Dokumen hanya boleh terbit kalau pemeriksaannya bersih dari galat —

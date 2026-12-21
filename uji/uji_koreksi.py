@@ -200,5 +200,67 @@ class UjiModul(DasarKoreksi):
             self.jawab(b["id"], "perbaikan", "", b"bukan pdf")
 
 
+class UjiWeb(DasarKoreksi):
+    def test_tombol_siap_koreksi_membuat_putaran(self):
+        a = self.klien(masuk=True)
+        bid = self.buat_berkas(a)
+        h = a.get(f"/berkas/{bid}").get_data(as_text=True)
+        self.assertIn('form="form-koreksi"', h)
+        self.assertIn(f'<form id="form-koreksi" method="post" action="/berkas/{bid}/siap-koreksi">', h)
+        j = a.post(f"/berkas/{bid}/siap-koreksi")
+        self.assertEqual(j.status_code, 303)
+        self.assertIn("pesan=koreksi_dikirim", j.headers["Location"])
+        self.assertEqual(self.satu("SELECT COUNT(*) FROM koreksi WHERE berkas_id=?", bid), 3)
+
+    def test_gagal_rakit_ditampilkan(self):
+        a = self.klien(masuk=True)
+        bid = self.buat_berkas(a)
+        with mock.patch.object(terbitkan, "rakit", side_effect=_rakit_palsu(gagal="bap")):
+            j = a.post(f"/berkas/{bid}/siap-koreksi")
+        self.assertEqual(j.status_code, 303)
+        self.assertIn("galat=", j.headers["Location"])
+        self.assertEqual(self.satu("SELECT COUNT(*) FROM koreksi WHERE berkas_id=?", bid), 0)
+
+    def test_petugas_lain_ditolak(self):
+        pa, pb = self.petugas("koreksi_a"), self.petugas("koreksi_b")
+        bid = self.buat_berkas(pa)
+        # Penangan 403 aplikasi mengalihkan POST kembali (303); yang dijaga: tidak ada putaran.
+        self.assertNotEqual(pb.post(f"/berkas/{bid}/siap-koreksi").status_code, 200)
+        self.assertEqual(self.satu("SELECT COUNT(*) FROM koreksi WHERE berkas_id=?", bid), 0)
+        kid = self.putaran(bid)[0]["id"]
+        self.assertEqual(pb.get(f"/koreksi/{kid}/asli").status_code, 403)
+        self.assertEqual(pa.get(f"/koreksi/{kid}/asli").status_code, 200)
+
+    def test_kartu_menampilkan_riwayat(self):
+        a = self.klien(masuk=True)
+        bid = self.buat_berkas(a)
+        b = self.putaran(bid)
+        h = a.get(f"/berkas/{bid}").get_data(as_text=True)
+        self.assertIn("Koreksi Koorsub", h)
+        self.assertIn("Menunggu", h)
+        self.assertIn(f'/koreksi/{b[0]["id"]}/asli', h)
+        self.jawab(b[0]["id"], "perbaikan", "Nama pemohon <salah> ketik", PDF + b" coretan")
+        h = a.get(f"/berkas/{bid}").get_data(as_text=True)
+        self.assertIn("Perlu perbaikan", h)
+        self.assertIn("Nama pemohon &lt;salah&gt; ketik", h)
+        self.assertIn(f'/koreksi/{b[0]["id"]}/koreksi', h)
+
+    def test_unduh_pdf(self):
+        a = self.klien(masuk=True)
+        bid = self.buat_berkas(a)
+        kid = self.putaran(bid)[0]["id"]
+        j = a.get(f"/koreksi/{kid}/asli")
+        self.assertEqual((j.status_code, j.mimetype, j.data), (200, "application/pdf", PDF))
+        self.assertIn("no-store", j.headers["Cache-Control"])
+        self.assertEqual(a.get(f"/koreksi/{kid}/koreksi").status_code, 404)   # belum dikoreksi
+        self.assertEqual(a.get(f"/koreksi/{kid}/lain").status_code, 404)
+
+    def test_baca_saja_tanpa_tombol(self):
+        bid = self.berkas_yatim()
+        j = self.petugas("koreksi_baca").get(f"/berkas/{bid}")
+        self.assertEqual(j.status_code, 200)
+        self.assertNotIn('form="form-koreksi"', j.get_data(as_text=True))
+
+
 if __name__ == "__main__":
     unittest.main()
