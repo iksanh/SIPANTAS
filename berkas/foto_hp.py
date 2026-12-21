@@ -112,10 +112,42 @@ def berkas_yang_boleh_diubah(k, pengguna):
             if izin.boleh_ubah(pengguna, r["dibuat_oleh"])]
 
 
+def berkas_tujuan_foto(k, pengguna):
+    """Berkas yang boleh menerima foto dari pengguna ini: miliknya (izin.boleh_ubah),
+    ditambah berkas bertanda Tinjau lapang, yang boleh difoto petugas mana pun."""
+    return [r for r in k.execute("SELECT id, nomor_berkas, dibuat_oleh, tinjau_lapang FROM berkas "
+                                 "ORDER BY id DESC")
+            if r["tinjau_lapang"] or izin.boleh_ubah(pengguna, r["dibuat_oleh"])]
+
+
+def daftar_tinjau(k):
+    """Berkas bertanda Tinjau lapang untuk HP: data cap foto dan foto yang sudah masuk,
+    per pemotret, supaya anggota tim tahu berkas itu sudah difoto."""
+    hasil = []
+    for r in k.execute("SELECT b.id, b.nomor_berkas, t.nib, d.nama AS desa, d.jenis AS desa_jenis, "
+                       "c.nama AS kecamatan FROM berkas b "
+                       "LEFT JOIN bidang_tanah t ON t.berkas_id=b.id "
+                       "LEFT JOIN ref_desa d ON d.id=t.desa_id "
+                       "LEFT JOIN ref_kecamatan c ON c.id=d.kecamatan_id "
+                       "WHERE b.tinjau_lapang=1 ORDER BY b.id").fetchall():
+        p = k.execute("SELECT nama FROM pihak WHERE berkas_id=? AND peran IN "
+                      "('penerima_hak','pemohon') ORDER BY urut, id LIMIT 1", (r["id"],)).fetchone()
+        pemotret = [{"nama": x["nama"] or "?", "jumlah": x["jumlah"], "terakhir": x["terakhir"]}
+                    for x in k.execute(
+                        "SELECT pg.nama, COUNT(*) AS jumlah, MAX(f.diterima) AS terakhir FROM foto_hp f "
+                        "LEFT JOIN pengguna pg ON pg.id=f.pengguna_id WHERE f.berkas_id=? "
+                        "GROUP BY f.pengguna_id, pg.nama ORDER BY COUNT(*) DESC, pg.nama", (r["id"],))]
+        hasil.append({"id": r["id"], "nomor_berkas": sebutan(r["id"], r["nomor_berkas"]),
+                      "nib": r["nib"], "desa": r["desa"], "desa_jenis": r["desa_jenis"],
+                      "kecamatan": r["kecamatan"], "pemohon": p["nama"] if p else None,
+                      "foto_masuk": sum(x["jumlah"] for x in pemotret), "pemotret": pemotret})
+    return hasil
+
+
 def cocokkan(k, pengguna, nomor):
     """Semua id berkas yang nomornya sama dan boleh diubah pengguna ini."""
     cari = _sama(nomor)
-    return [r["id"] for r in berkas_yang_boleh_diubah(k, pengguna)
+    return [r["id"] for r in berkas_tujuan_foto(k, pengguna)
             if cari and _sama(r["nomor_berkas"]) == cari]
 
 
@@ -170,7 +202,7 @@ def simpan(k, pengguna, data, isi):
         return dict(lama)
     # Berkas yang dipilih di HP didahulukan: nomornya bisa saja kembar. Nomornya
     # tetap harus sama, karena id berkas yang dihapus bisa dipakai berkas baru.
-    cocok = [r["id"] for r in berkas_yang_boleh_diubah(k, pengguna) if r["id"] == data["berkas_id"]
+    cocok = [r["id"] for r in berkas_tujuan_foto(k, pengguna) if r["id"] == data["berkas_id"]
              and _sama(sebutan(r["id"], r["nomor_berkas"])) == _sama(data["nomor_berkas"])]
     cocok = cocok or cocokkan(k, pengguna, data["nomor_berkas"])
     os.makedirs(DIR, exist_ok=True)

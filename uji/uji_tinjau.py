@@ -18,9 +18,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from berkas import db, foto_hp, izin, token_hp                       # noqa: E402
 from berkas.dokumen import terbitkan                                  # noqa: E402
 from uji import uji_web                                               # noqa: E402
+from uji.uji_foto_hp import jpeg                                      # noqa: E402
 
-# JPEG utuh terkecil yang diterima foto_hp.jpeg_utuh
-JPEG = bytes.fromhex("ffd8ffe000104a46494600010100000100010000ffd9")
 
 
 class DasarTinjau(uji_web.Dasar):
@@ -97,10 +96,11 @@ class UjiApi(DasarTinjau):
         self.sql("DELETE FROM token_hp")
         self.sql("DELETE FROM foto_hp")
         self.sql("UPDATE berkas SET tinjau_lapang=0")
-        self.sql("DELETE FROM pengguna WHERE username IN ('ani','budi')")
         for un in ("ani", "budi"):
-            self.sql("INSERT INTO pengguna (nama,username,sandi_hash,peran) VALUES (?,?,?,?)",
-                     un.title(), un, db.hash_sandi("rahasia1"), izin.PETUGAS)
+            if not self.sql("SELECT id FROM pengguna WHERE username=?", un):
+                self.sql("INSERT INTO pengguna (nama,username,sandi_hash,peran) VALUES (?,?,?,?)",
+                         un.title(), un, db.hash_sandi("rahasia1"), izin.PETUGAS)
+        self.sql("UPDATE pengguna SET aktif=1 WHERE username IN ('ani','budi')")
         self._dir = foto_hp.DIR
         foto_hp.DIR = tempfile.mkdtemp(prefix="uji-tinjau-foto-")
 
@@ -122,10 +122,10 @@ class UjiApi(DasarTinjau):
         self.sql("UPDATE bidang_tanah SET nib=? WHERE berkas_id=?", "30.05.02.10.00571", bid)
         return bid
 
-    def kirim_foto(self, kepala, bid, nomor="77/2026", kunci="k1"):
+    def kirim_foto(self, kepala, bid, nomor="77/2026", kunci="kunci-k1"):
         return self.c.post("/api/hp/foto", headers=kepala, content_type="multipart/form-data", data={
             "kunci": kunci, "nomor_berkas": nomor, "berkas_id": str(bid), "diambil": "1766300000000",
-            "foto": (io.BytesIO(JPEG), f"{kunci}.jpg")})
+            "foto": (io.BytesIO(jpeg()), f"{kunci}.jpg")})
 
     def daftar(self, un="budi"):
         j = self.c.get("/api/hp/tinjau", headers=self.token(un))
@@ -153,26 +153,26 @@ class UjiApi(DasarTinjau):
         j = self.kirim_foto(self.token("budi"), bid)
         self.assertEqual(j.status_code, 200, j.get_data(as_text=True))
         self.assertTrue(j.json["terhubung"])
-        self.assertEqual(self.sql("SELECT berkas_id FROM foto_hp WHERE kunci='k1'")[0][0], bid)
+        self.assertEqual(self.sql("SELECT berkas_id FROM foto_hp WHERE kunci='kunci-k1'")[0][0], bid)
 
     def test_foto_tim_lewat_nomor_saja(self):
         bid = self.berkas_ani()
-        j = self.kirim_foto(self.token("budi"), 0, kunci="k3")
+        j = self.kirim_foto(self.token("budi"), 0, kunci="kunci-k3")
         self.assertTrue(j.json["terhubung"])
-        self.assertEqual(self.sql("SELECT berkas_id FROM foto_hp WHERE kunci='k3'")[0][0], bid)
+        self.assertEqual(self.sql("SELECT berkas_id FROM foto_hp WHERE kunci='kunci-k3'")[0][0], bid)
 
     def test_foto_berkas_tak_bertanda_milik_orang_lain_tidak_terhubung(self):
         bid = self.berkas_ani(bertanda=False)
-        j = self.kirim_foto(self.token("budi"), bid, kunci="k2")
+        j = self.kirim_foto(self.token("budi"), bid, kunci="kunci-k2")
         self.assertEqual(j.status_code, 200)
         self.assertFalse(j.json["terhubung"])
 
     def test_hitungan_pemotret(self):
         bid = self.berkas_ani()
         tb, ta = self.token("budi"), self.token("ani")
-        for kunci in ("b1", "b2"):
+        for kunci in ("kunci-b1", "kunci-b2"):
             self.kirim_foto(tb, bid, kunci=kunci)
-        self.kirim_foto(ta, bid, kunci="a1")
+        self.kirim_foto(ta, bid, kunci="kunci-a1")
         self.sql("DELETE FROM token_hp")
         b = self.daftar("ani")["berkas"][0]
         self.assertEqual(b["foto_masuk"], 3)
@@ -181,7 +181,7 @@ class UjiApi(DasarTinjau):
 
     def test_pemotret_dihapus_tetap_terhitung(self):
         bid = self.berkas_ani()
-        self.kirim_foto(self.token("budi"), bid, kunci="x1")
+        self.kirim_foto(self.token("budi"), bid, kunci="kunci-x1")
         self.sql("UPDATE pengguna SET aktif=0 WHERE username='budi'")
         b = self.daftar("ani")["berkas"][0]
         self.assertEqual(b["foto_masuk"], 1)

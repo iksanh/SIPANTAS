@@ -142,6 +142,16 @@ def status_foto():
     return jsonify(foto=foto_hp.status(g.k, kunci))
 
 
+@bp.get("/tinjau")
+def tinjau():
+    """Berkas bertanda Tinjau lapang, untuk semua petugas yang masuk."""
+    p = token_hp.muat(g.k, _token_dari_kepala())
+    if not p:
+        return _galat("token_tidak_berlaku", 401)
+    from ..dokumen import foto as foto_lapang
+    return jsonify(berkas=foto_hp.daftar_tinjau(g.k), minimal=foto_lapang.MINIMAL)
+
+
 @bp.post("/foto")
 def kirim_foto():
     """Satu foto per permintaan. Aman diulang: lihat foto_hp.simpan()."""
