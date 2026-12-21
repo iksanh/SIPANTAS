@@ -9,6 +9,7 @@ import urllib.parse as up
 
 from . import db, foto_hp, izin, jalur, pemeliharaan, pradaftar, sinkron, util, wilayah
 from . import susun_kelengkapan as SUSUN
+from .baca import ocr
 from .dokumen import foto as foto_lapang, konteks, sk_kolektif, templat
 
 KEGIATAN = [("baru", "Pemberian hak baru"), ("perpanjangan", "Perpanjangan jangka waktu"),
@@ -907,6 +908,18 @@ def _isi_pihak(p=None):
             f'</div>')
 
 
+def _baca_ktp(boleh_ubah):
+    """Tombol "Baca dari KTP" di kartu Pihak lain (app.js: pasangBacaKtp).
+    KTP dibaca server lewat /unggah/baca-ktp lalu dibuang, tidak disimpan.
+    Medan filenya sengaja tanpa name supaya tidak ikut terkirim saat Simpan."""
+    if not boleh_ubah or not ocr.TERSEDIA:
+        return ""
+    return """
+<button type="button" class="btn kecil" style="margin-top:.5rem" data-baca-ktp>Baca dari KTP</button>
+<input type="file" accept="image/jpeg,image/png,application/pdf" data-baca-ktp-file hidden>
+<div data-baca-ktp-isi aria-live="polite" style="margin-top:.6rem"></div>"""
+
+
 def _panel_unggah(d, baru, kunci="dokumen"):
     """Kartu Unggah dokumen (app.js: pasangUnggah). File dibaca di server
     (/unggah), dipilah, dipastikan jenisnya oleh petugas, lalu usulan isiannya
@@ -1305,7 +1318,7 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
   <template>{_baris_dinamis("lain", 0, _isi_pihak())}</template>
 </div>
 <button type="button" class="btn kecil" data-tambah="lain" style="margin-top:.5rem">
-  + Tambah pihak</button>
+  + Tambah pihak</button>{_baca_ktp(boleh_ubah)}
 </div></div>"""
 
     # ---- panel: tanah

@@ -236,6 +236,34 @@ class UjiBacaKtp(Dasarunggah):
         j = self.baca(self.klien(), c.pdf_teks([c.TEKS_KTP]))
         self.assertNotEqual(j.status_code, 200)
 
+    # ---- tombol di kartu Pihak lain
+    berkas_yatim = uji_web.Rbac.berkas_yatim
+
+    def test_tombol_ada_di_berkas_baru(self):
+        h = self.klien(masuk=True).get("/berkas/baru").get_data(as_text=True)
+        self.assertIn("data-baca-ktp>Baca dari KTP", h)
+        medan = re.search(r"<input[^>]*data-baca-ktp-file[^>]*>", h)
+        self.assertIsNotNone(medan)
+        self.assertNotIn("name=", medan.group(0), "file KTP tidak boleh ikut terkirim saat Simpan")
+        self.assertIn("data-baca-ktp-isi", h)
+
+    def test_tombol_ada_di_berkas_lama(self):
+        a = self.klien(masuk=True)
+        bid = self.buat_berkas(a)
+        self.assertIn("data-baca-ktp>", a.get(f"/berkas/{bid}").get_data(as_text=True))
+
+    def test_tombol_hilang_tanpa_ocr(self):
+        with mock.patch.object(ocr, "TERSEDIA", False):
+            h = self.klien(masuk=True).get("/berkas/baru").get_data(as_text=True)
+        self.assertNotIn("data-baca-ktp", h)
+
+    def test_tombol_hilang_saat_baca_saja(self):
+        bid = self.berkas_yatim()
+        j = self.petugas("ktp_baca_saja").get(f"/berkas/{bid}")
+        self.assertEqual(j.status_code, 200)
+        self.assertIn("baca-saja", j.get_data(as_text=True))
+        self.assertNotIn("data-baca-ktp", j.get_data(as_text=True))
+
 
 if __name__ == "__main__":
     unittest.main()
