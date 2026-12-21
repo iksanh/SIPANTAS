@@ -88,6 +88,23 @@ class UjiTanda(DasarTinjau):
             finally:
                 k.close()
 
+    def test_cetak_ulang_surat_tugas_setelah_bap_tidak_memasang(self):
+        bid = self.buat_berkas(self.klien(masuk=True))
+
+        def rakit(k, berkas_id, jenis, tujuan=None):
+            jalur = os.path.join(tempfile.gettempdir(), f"uji-tinjau-{berkas_id}-{jenis}.docx")
+            with open(jalur, "wb") as fh:
+                fh.write(b"docx")
+            return jalur, {"nomor_risalah": "", "nomor_sk": ""}, {}
+        with mock.patch.object(terbitkan, "rakit", side_effect=rakit):
+            k = db.sambung()
+            try:
+                for jenis in ("surat_tugas", "bap", "surat_tugas"):
+                    terbitkan.terbitkan(k, bid, jenis)
+            finally:
+                k.close()
+        self.assertEqual(self.tanda(bid), 0)
+
 
 class UjiApi(DasarTinjau):
     def setUp(self):
@@ -96,6 +113,7 @@ class UjiApi(DasarTinjau):
         self.sql("DELETE FROM token_hp")
         self.sql("DELETE FROM foto_hp")
         self.sql("UPDATE berkas SET tinjau_lapang=0")
+        self.sql("DELETE FROM dokumen_terbit")
         for un in ("ani", "budi"):
             if not self.sql("SELECT id FROM pengguna WHERE username=?", un):
                 self.sql("INSERT INTO pengguna (nama,username,sandi_hash,peran) VALUES (?,?,?,?)",
@@ -190,6 +208,44 @@ class UjiApi(DasarTinjau):
         bid = self.berkas_yatim()
         self.sql("UPDATE berkas SET tinjau_lapang=1 WHERE id=?", bid)
         self.assertIn(bid, [b["id"] for b in self.daftar()["berkas"]])
+
+    def test_foto_terlambat_setelah_bap_tetap_terhubung(self):
+        """HP Budi baru dapat sinyal setelah Ani mencetak BAP (tanda sudah lepas)."""
+        bid = self.berkas_ani()
+        self.sql("INSERT INTO dokumen_terbit (berkas_id,jenis_dokumen,nama_file) VALUES (?,?,?)",
+                 bid, "surat_tugas", "st.docx")
+        self.sql("UPDATE berkas SET tinjau_lapang=0 WHERE id=?", bid)
+        j = self.kirim_foto(self.token("budi"), bid, kunci="kunci-telat")
+        self.assertTrue(j.json["terhubung"])
+
+    def test_nomor_kembar_milik_sendiri_didahulukan(self):
+        self.berkas_ani(nomor="90/2026")
+        uid = self.sql("SELECT id FROM pengguna WHERE username='budi'")[0][0]
+        milik = self.buat_berkas(self.klien(masuk=True))
+        self.sql("UPDATE berkas SET dibuat_oleh=?, nomor_berkas='90/2026' WHERE id=?", uid, milik)
+        j = self.kirim_foto(self.token("budi"), 0, nomor="90/2026", kunci="kunci-kembar")
+        self.assertTrue(j.json["terhubung"])
+        self.assertEqual(self.sql("SELECT berkas_id FROM foto_hp WHERE kunci='kunci-kembar'")[0][0], milik)
+
+
+class UjiWebTautkan(DasarTinjau):
+    def test_tautkan_lewat_web_ke_berkas_tim(self):
+        a = self.klien(masuk=True)
+        pemilik = self.petugas("tinjau_pemilik")
+        bid = self.buat_berkas(pemilik)
+        self.sql("UPDATE berkas SET nomor_berkas='55/2026', tinjau_lapang=1 WHERE id=?", bid)
+        tim = self.petugas("tinjau_tim")
+        uid = self.sql("SELECT id FROM pengguna WHERE username='tinjau_tim'")[0][0]
+        self.sql("INSERT INTO foto_hp (kunci,pengguna_id,nomor_berkas,diambil,nama_file,diterima) "
+                 "VALUES ('kunci-web-1',?,'55','2026-12-21 10:00:00','x.jpg','2026-12-21 10:00:00')", uid)
+        fid = self.sql("SELECT id FROM foto_hp WHERE kunci='kunci-web-1'")[0][0]
+        self.assertIn(f'value="{bid:04d} · 55/2026"', tim.get("/foto-hp?tampil=belum").get_data(as_text=True))
+        j = tim.post("/foto-hp/aksi", data={"aksi": "hubungkan", "foto": str(fid),
+                                            "berkas": f"{bid:04d} · 55/2026"})
+        self.assertEqual(j.status_code, 303)
+        self.assertEqual(self.sql("SELECT berkas_id FROM foto_hp WHERE id=?", fid)[0][0], bid)
+        self.assertEqual(tim.get(j.headers["Location"]).status_code, 200)
+        self.assertNotIn("berkas=", j.headers["Location"])
 
 
 if __name__ == "__main__":

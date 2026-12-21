@@ -112,12 +112,22 @@ def berkas_yang_boleh_diubah(k, pengguna):
             if izin.boleh_ubah(pengguna, r["dibuat_oleh"])]
 
 
+def _berkas_tim(k):
+    """Berkas yang boleh difoto petugas mana pun: bertanda Tinjau lapang, atau
+    pernah dicetak Surat Tugasnya. Yang kedua menampung foto yang baru terkirim
+    setelah BAP dicetak (tanda sudah lepas, HP pemotret tadinya tanpa sinyal)."""
+    return [r for r in k.execute(
+        "SELECT id, nomor_berkas FROM berkas b WHERE tinjau_lapang=1 OR EXISTS ("
+        "SELECT 1 FROM dokumen_terbit d WHERE d.berkas_id=b.id AND d.jenis_dokumen='surat_tugas') "
+        "ORDER BY id DESC")]
+
+
 def berkas_tujuan_foto(k, pengguna):
-    """Berkas yang boleh menerima foto dari pengguna ini: miliknya (izin.boleh_ubah),
-    ditambah berkas bertanda Tinjau lapang, yang boleh difoto petugas mana pun."""
-    return [r for r in k.execute("SELECT id, nomor_berkas, dibuat_oleh, tinjau_lapang FROM berkas "
-                                 "ORDER BY id DESC")
-            if r["tinjau_lapang"] or izin.boleh_ubah(pengguna, r["dibuat_oleh"])]
+    """Berkas yang boleh menerima foto dari pengguna ini: miliknya (izin.boleh_ubah)
+    lebih dulu, lalu berkas tim (_berkas_tim)."""
+    sendiri = berkas_yang_boleh_diubah(k, pengguna)
+    ada = {r["id"] for r in sendiri}
+    return list(sendiri) + [r for r in _berkas_tim(k) if r["id"] not in ada]
 
 
 def daftar_tinjau(k):
@@ -145,10 +155,13 @@ def daftar_tinjau(k):
 
 
 def cocokkan(k, pengguna, nomor):
-    """Semua id berkas yang nomornya sama dan boleh diubah pengguna ini."""
+    """Id berkas yang nomornya sama: berkas milik pengguna ini bila ada, selain itu
+    berkas tim, supaya nomor kembar tidak memutus penautan yang dulu berhasil."""
     cari = _sama(nomor)
-    return [r["id"] for r in berkas_tujuan_foto(k, pengguna)
-            if cari and _sama(r["nomor_berkas"]) == cari]
+    if not cari:
+        return []
+    sendiri = [r["id"] for r in berkas_yang_boleh_diubah(k, pengguna) if _sama(r["nomor_berkas"]) == cari]
+    return sendiri or [r["id"] for r in _berkas_tim(k) if _sama(r["nomor_berkas"]) == cari]
 
 
 def _nib_sama(cari, nib):

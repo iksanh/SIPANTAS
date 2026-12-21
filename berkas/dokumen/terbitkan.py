@@ -202,9 +202,12 @@ def terbitkan(k, berkas_id, jenis, pengguna_id=None):
     k.execute("INSERT INTO dokumen_terbit (berkas_id,jenis_dokumen,nomor,nama_file,dicetak_oleh) "
               "VALUES (?,?,?,?,?)", (berkas_id, jenis, nomor, nama_file, pengguna_id))
     # Surat Tugas berarti berkas akan turun ke lapangan; BAP berarti sudah selesai di sana.
-    if jenis in ("surat_tugas", "bap"):
-        k.execute("UPDATE berkas SET tinjau_lapang=? WHERE id=?",
-                  (1 if jenis == "surat_tugas" else 0, berkas_id))
+    # Surat Tugas yang dicetak ulang setelah BAP (mis. salah ketik) tidak memasang lagi.
+    if jenis == "bap":
+        k.execute("UPDATE berkas SET tinjau_lapang=0 WHERE id=?", (berkas_id,))
+    elif jenis == "surat_tugas" and not k.execute(
+            "SELECT 1 FROM dokumen_terbit WHERE berkas_id=? AND jenis_dokumen='bap'", (berkas_id,)).fetchone():
+        k.execute("UPDATE berkas SET tinjau_lapang=1 WHERE id=?", (berkas_id,))
     k.commit()
     return tujuan
 

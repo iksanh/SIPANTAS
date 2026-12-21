@@ -203,7 +203,7 @@ def _daftar_belum(saringan, hal):
                        else "Tidak ada foto yang perlu dihubungkan"), hal, akhir, total
     pilihan = "".join(
         f'<option value="{r["id"]:04d} · {e(r["nomor_berkas"] or "tanpa nomor")}"></option>'
-        for r in foto_hp.berkas_yang_boleh_diubah(g.k, g.pengguna))
+        for r in foto_hp.berkas_tujuan_foto(g.k, g.pengguna))
     tombol = ('<input name="berkas" list="pilihan-berkas" required autocomplete="off" '
               'aria-label="Hubungkan ke berkas" placeholder="Ketik nomor berkas">'
               + _tombol("hubungkan", "Hubungkan", "utama") + _tombol(*TOMBOL_HAPUS))
@@ -318,7 +318,7 @@ def _cari_berkas(tulis):
     """(id berkas tujuan, None) atau (None, pesan galat)."""
     dipilih = POLA_PILIHAN.match(tulis)
     if dipilih:
-        cocok = [r["id"] for r in foto_hp.berkas_yang_boleh_diubah(g.k, g.pengguna)
+        cocok = [r["id"] for r in foto_hp.berkas_tujuan_foto(g.k, g.pengguna)
                  if r["id"] == int(dipilih.group(1))]
     else:
         cocok = foto_hp.cocokkan(g.k, g.pengguna, tulis)
@@ -371,7 +371,8 @@ def aksi():
     pesan = {}
     if jadi:
         pesan["baik"] = f"{jadi} foto {HASIL[kerja]}."
-        if kerja == "hubungkan":
+        # Berkas tim milik orang lain tidak bisa dibuka pengirimnya: tetap di daftar ini
+        if kerja == "hubungkan" and izin.boleh_lihat(g.pengguna, izin.pemilik_berkas(g.k, tujuan)):
             asal = {"berkas_id": tujuan}
     if jadi < len(ids):
         pesan["galat"] = (f"{len(ids) - jadi} foto dilewati: sudah dipakai di BAP, filenya bermasalah, "
