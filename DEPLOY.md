@@ -351,3 +351,22 @@ sudo mv data/foto/NAMA_FILE /tmp/
 # Buka /berkas/BERKAS_ID di web: fotonya harus tampil. Cetak BAP: fotonya harus ikut.
 sudo mv /tmp/NAMA_FILE data/foto/
 ```
+
+## 14. Koreksi Koorsub
+
+Tombol **Siap koreksi** (tab Sidang & dokumen terbit) merakit BAP, Risalah, dan SK
+tanpa nomor, lalu mengubahnya ke PDF dengan LibreOffice (paket
+`libreoffice-writer-nogui` di bagian 1). Di laptop dengan Word, tiga dokumen
+butuh sekitar 40 detik; batas `proxy_read_timeout 200s` di nginx cukup.
+
+- PDF yang dibekukan dan PDF koreksi dari HP disimpan di `data/koreksi/`. Folder
+  itu tidak bisa dirakit ulang, dan **belum ikut** `deploy/backup.sh`.
+- Akun Koorsub dibuat di **Pengaturan → Pengguna** dengan peran **Koorsub**.
+  Koorsub memeriksa lewat SIPANTAS Mobile; di web ia sama dengan petugas.
+
+Cek setelah pembaruan:
+
+```bash
+# satu berkas contoh: tekan Siap koreksi di web, lalu
+ls -l /srv/sipantas/SIPANTAS/data/koreksi/
+```

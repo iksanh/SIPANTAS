@@ -23,6 +23,10 @@ INDUK = os.path.dirname(AKAR)
 DATA = os.path.join(AKAR, "data")
 FOTO = os.path.join(DATA, "foto")
 UNGGAHAN = os.path.join(DATA, "unggahan")
+# PDF yang dibekukan untuk diperiksa Koorsub dan PDF koreksinya (berkas/koreksi.py).
+# Di bawah data/ supaya ikut diabaikan git: isinya data pemohon, dan tidak bisa
+# dirakit ulang (yang diperiksa harus persis yang dilihat Koorsub).
+KOREKSI = os.path.join(DATA, "koreksi")
 BASIS_DATA = os.path.join(DATA, "berkas.db")
 
 TEMPLATE = os.path.join(AKAR, "templates")
@@ -30,8 +34,6 @@ CADANGAN = os.path.join(TEMPLATE, "cadangan")
 
 KELUARAN = os.path.join(AKAR, "keluaran")
 PRATINJAU = os.path.join(AKAR, "pratinjau")
-# PDF yang dibekukan untuk diperiksa Koorsub dan PDF koreksinya (berkas/koreksi.py).
-KOREKSI = os.path.join(AKAR, "koreksi")
 STATIS = os.path.join(AKAR, "static")
 
 
