@@ -195,6 +195,7 @@ def hapus(bid):
     barisnya di sebelas tabel — tidak ada tong sampah."""
     foto.hapus_semua(g.k, bid)
     unggah.hapus_semua(g.k, bid)
+    koreksi.hapus_semua(g.k, bid)
     g.k.execute("DELETE FROM berkas WHERE id=?", (bid,))
     g.k.commit()
     return redirect("/berkas?pesan=dihapus", 303)

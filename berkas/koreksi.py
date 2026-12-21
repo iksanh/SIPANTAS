@@ -123,8 +123,21 @@ def menunggu(k):
         "WHERE kr.status='menunggu' ORDER BY kr.id")]
 
 
-def _sama(r, hasil, isi_pdf):
-    return r["status"] == hasil and bool(r["file_koreksi"]) == bool(isi_pdf)
+def _isi_file(nama_file):
+    try:
+        with open(jalur(nama_file), "rb") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def _sama(r, hasil, komentar, isi_pdf):
+    """Kiriman ulang yang persis sama: hasil, komentar, dan isi PDF-nya."""
+    if r["status"] != hasil or (r["komentar"] or "") != (komentar.strip() or ""):
+        return False
+    if not r["file_koreksi"] or not isi_pdf:
+        return not r["file_koreksi"] and not isi_pdf
+    return _isi_file(r["file_koreksi"]) == isi_pdf
 
 
 def jawab(k, kid, pengguna_id, hasil, komentar, isi_pdf):
@@ -146,22 +159,41 @@ def jawab(k, kid, pengguna_id, hasil, komentar, isi_pdf):
     def sudah(r):
         if r["status"] == "batal":
             raise ValueError("dibatalkan")
-        if _sama(r, hasil, isi_pdf):
+        if _sama(r, hasil, komentar, isi_pdf):
             return r
         raise ValueError("sudah_diperiksa")
 
     if r["status"] != "menunggu":
         return sudah(r)
-    nama = f"{kid}-koreksi.pdf" if isi_pdf else None
-    if nama:
-        _tulis(nama, isi_pdf)
-    c = k.execute("UPDATE koreksi SET status=?, komentar=?, file_koreksi=?, diperiksa_oleh=?, "
-                  "diperiksa_pada=? WHERE id=? AND status='menunggu'",
-                  (hasil, komentar.strip() or None, nama, pengguna_id, db.sekarang(), kid))
-    k.commit()
+    # Nama unik per permintaan: dua jawaban serentak tidak boleh saling menimpa
+    # file. Yang kalah di UPDATE membuang filenya sendiri.
+    nama = f"{kid}-koreksi-{secrets.token_hex(6)}.pdf" if isi_pdf else None
+    try:
+        if nama:
+            _tulis(nama, isi_pdf)
+        c = k.execute("UPDATE koreksi SET status=?, komentar=?, file_koreksi=?, diperiksa_oleh=?, "
+                      "diperiksa_pada=? WHERE id=? AND status='menunggu'",
+                      (hasil, komentar.strip() or None, nama, pengguna_id, db.sekarang(), kid))
+        k.commit()
+    except Exception:
+        k.rollback()
+        if nama:
+            _buang(nama)
+        raise
     if c.rowcount == 0:                  # didahului permintaan lain di antara baca dan tulis
+        if nama:
+            _buang(nama)
         return sudah(muat(k, kid))
     return muat(k, kid)
+
+
+def hapus_semua(k, berkas_id):
+    """Buang file seluruh putaran satu berkas; dipanggil sebelum berkasnya dihapus
+    (barisnya ikut terhapus CASCADE, filenya tidak)."""
+    for r in k.execute("SELECT file_pdf, file_koreksi FROM koreksi WHERE berkas_id=?", (berkas_id,)):
+        for nama in (r["file_pdf"], r["file_koreksi"]):
+            if nama:
+                _buang(nama)
 
 
 def riwayat(k, berkas_id):

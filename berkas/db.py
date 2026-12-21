@@ -39,24 +39,6 @@ CREATE TABLE IF NOT EXISTS sesi (
   kedaluwarsa TEXT NOT NULL,
   csrf TEXT NOT NULL DEFAULT ''        -- token anti-CSRF, seumur sesi
 );
--- Koreksi dokumen oleh Koorsub lewat HP (berkas/koreksi.py). Satu baris per
--- dokumen per putaran; PDF-nya dibekukan saat petugas menekan Siap koreksi.
-CREATE TABLE IF NOT EXISTS koreksi (
-  id INTEGER PRIMARY KEY,
-  berkas_id INTEGER NOT NULL REFERENCES berkas(id) ON DELETE CASCADE,
-  putaran INTEGER NOT NULL,
-  jenis TEXT NOT NULL,                        -- bap|risalah|sk
-  file_pdf TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'menunggu',    -- menunggu|setuju|perbaikan|batal
-  komentar TEXT,
-  file_koreksi TEXT,
-  dibuat_oleh INTEGER REFERENCES pengguna(id) ON DELETE SET NULL,
-  dibuat_pada TEXT NOT NULL,
-  diperiksa_oleh INTEGER REFERENCES pengguna(id) ON DELETE SET NULL,
-  diperiksa_pada TEXT
-);
-CREATE INDEX IF NOT EXISTS ix_koreksi_berkas ON koreksi(berkas_id);
-CREATE INDEX IF NOT EXISTS ix_koreksi_status ON koreksi(status);
 -- Masuk lewat aplikasi HP (berkas/token_hp.py). Yang disimpan hash tokennya.
 CREATE TABLE IF NOT EXISTS token_hp (
   token_hash TEXT PRIMARY KEY,
@@ -394,6 +376,24 @@ CREATE TABLE IF NOT EXISTS dokumen_terbit (
   dicetak_oleh INTEGER REFERENCES pengguna(id),
   dicetak_pada TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
+-- Koreksi dokumen oleh Koorsub lewat HP (berkas/koreksi.py). Satu baris per
+-- dokumen per putaran; PDF-nya dibekukan saat petugas menekan Siap koreksi.
+CREATE TABLE IF NOT EXISTS koreksi (
+  id INTEGER PRIMARY KEY,
+  berkas_id INTEGER NOT NULL REFERENCES berkas(id) ON DELETE CASCADE,
+  putaran INTEGER NOT NULL,
+  jenis TEXT NOT NULL,                        -- bap|risalah|sk
+  file_pdf TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'menunggu',    -- menunggu|setuju|perbaikan|batal
+  komentar TEXT,
+  file_koreksi TEXT,
+  dibuat_oleh INTEGER REFERENCES pengguna(id) ON DELETE SET NULL,
+  dibuat_pada TEXT NOT NULL,
+  diperiksa_oleh INTEGER REFERENCES pengguna(id) ON DELETE SET NULL,
+  diperiksa_pada TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_koreksi_berkas ON koreksi(berkas_id);
+CREATE INDEX IF NOT EXISTS ix_koreksi_status ON koreksi(status);
 
 -- ---------- pradaftar: kelengkapan berkas sebelum didaftar di loket ----------
 -- Berdiri sendiri, bukan tahap di dalam `berkas`: permohonan yang belum

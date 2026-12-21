@@ -201,6 +201,68 @@ class UjiModul(DasarKoreksi):
             self.jawab(b["id"], "perbaikan", "", b"bukan pdf")
 
 
+class UjiTemuanTinjauan(DasarKoreksi):
+    """Temuan pemeriksa akhir: urutan skema, balapan jawaban, kiriman ulang berbeda,
+    berkas dihapus, dan klik ganda Siap koreksi."""
+
+    def test_skema_tabel_dirujuk_sebelum_dipakai(self):
+        """PostgreSQL menolak REFERENCES ke tabel yang belum dibuat (SQLite tidak)."""
+        import re as _re
+        dibuat = []
+        for m in _re.finditer(r"CREATE TABLE IF NOT EXISTS (\w+) \((.*?)\n\);", db.SKEMA, _re.S):
+            for rujuk in _re.findall(r"REFERENCES (\w+)\(", m.group(2)):
+                if rujuk != m.group(1):
+                    self.assertIn(rujuk, dibuat, f"{m.group(1)} merujuk {rujuk} sebelum dibuat")
+            dibuat.append(m.group(1))
+        self.assertIn("koreksi", dibuat)
+
+    def test_kalah_balapan_tidak_menimpa_pdf_pemenang(self):
+        b = self.putaran(self.berkas())[0]
+        basi = dict(b)                                   # dibaca sebelum yang lain menjawab
+        menang = self.jawab(b["id"], "perbaikan", "pertama", PDF + b" A")
+        isi_folder = sorted(os.listdir(koreksi.DIR_KOREKSI))
+        asli = koreksi.muat
+        panggil = []
+
+        def muat_basi(k, kid):
+            panggil.append(kid)
+            return basi if len(panggil) == 1 else asli(k, kid)
+        with mock.patch.object(koreksi, "muat", side_effect=muat_basi):
+            with self.assertRaisesRegex(ValueError, "sudah_diperiksa"):
+                self.jawab(b["id"], "perbaikan", "kedua", PDF + b" B")
+        self.assertEqual(sorted(os.listdir(koreksi.DIR_KOREKSI)), isi_folder)
+        r = asli(db.sambung(), b["id"])
+        self.assertEqual((r["komentar"], r["file_koreksi"]), ("pertama", menang["file_koreksi"]))
+        with open(koreksi.jalur(r["file_koreksi"]), "rb") as fh:
+            self.assertEqual(fh.read(), PDF + b" A")
+
+    def test_kiriman_ulang_berbeda_ditolak(self):
+        b = self.putaran(self.berkas())[0]
+        self.jawab(b["id"], "perbaikan", "a", PDF + b" A")
+        with self.assertRaisesRegex(ValueError, "sudah_diperiksa"):
+            self.jawab(b["id"], "perbaikan", "a", PDF + b" B")
+        with self.assertRaisesRegex(ValueError, "sudah_diperiksa"):
+            self.jawab(b["id"], "perbaikan", "b", PDF + b" A")
+        self.assertEqual(self.jawab(b["id"], "perbaikan", "a", PDF + b" A")["komentar"], "a")
+
+    def test_hapus_berkas_membuang_pdf_koreksi(self):
+        a = self.klien(masuk=True)
+        bid = self.buat_berkas(a)
+        b = self.putaran(bid)
+        self.jawab(b[0]["id"], "perbaikan", "", PDF + b" coretan")
+        nama = [x["file_pdf"] for x in b] + [f"{b[0]['id']}-"]
+        self.assertEqual(a.post(f"/berkas/{bid}/hapus").status_code, 303)
+        sisa = os.listdir(koreksi.DIR_KOREKSI)
+        for n in nama:
+            self.assertFalse([f for f in sisa if f.startswith(n)], f"{n} masih ada")
+
+    def test_tombol_siap_koreksi_sekali_kirim(self):
+        a = self.klien(masuk=True)
+        bid = self.buat_berkas(a)
+        h = a.get(f"/berkas/{bid}").get_data(as_text=True)
+        self.assertIn('form="form-koreksi" data-sekali', h)
+
+
 class UjiWeb(DasarKoreksi):
     def test_tombol_siap_koreksi_membuat_putaran(self):
         a = self.klien(masuk=True)

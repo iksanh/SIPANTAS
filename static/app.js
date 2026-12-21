@@ -479,8 +479,21 @@
               document.querySelector('button.utama[type="submit"][form="' + form.id + '"]');
       if (t) t.classList.add("sibuk");
     });
+    /* Tombol yang pekerjaannya lama (Siap koreksi merakit tiga PDF, ±1 menit):
+       klik kedua membuat putaran kedua yang membatalkan yang pertama. */
+    document.querySelectorAll("button[data-sekali]").forEach(function (b) {
+      var f = b.form;
+      if (!f) return;
+      f.addEventListener("submit", function (ev) {
+        if (f.dataset.terkirim) { ev.preventDefault(); return; }
+        f.dataset.terkirim = "1";
+        b.classList.add("sibuk");
+        b.setAttribute("aria-disabled", "true");
+      });
+    });
     window.addEventListener("pageshow", function () {
       terkirim = false;
+      document.querySelectorAll("form[data-terkirim]").forEach(function (f) { delete f.dataset.terkirim; });
       document.querySelectorAll(".btn.sibuk").forEach(function (b) { b.classList.remove("sibuk"); });
     });
 

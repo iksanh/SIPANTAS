@@ -1660,9 +1660,10 @@ def _kartu_koreksi(riwayat, boleh_ubah):
     form-berkas, seperti tombol Cetak."""
     from . import koreksi
     tombol = ("" if not boleh_ubah else
-              '<button class="btn" type="submit" form="form-koreksi">Siap koreksi</button>'
+              '<button class="btn" type="submit" form="form-koreksi" data-sekali>Siap koreksi</button>'
               '<div class="petunjuk" style="margin-top:.6rem">BAP, Risalah, dan SK dibuat '
               '<b>tanpa nomor</b> lalu dikirim ke Koorsub untuk diperiksa di SIPANTAS Mobile. '
+              'Pembuatan PDF butuh kira-kira satu menit; tunggu sampai halaman dimuat ulang. '
               'Tekan lagi setelah data diperbaiki; putaran yang masih menunggu diganti.</div>')
     baris = []
     for r in riwayat:
