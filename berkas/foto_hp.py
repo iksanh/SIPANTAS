@@ -150,7 +150,10 @@ def daftar_tinjau(k):
         hasil.append({"id": r["id"], "nomor_berkas": sebutan(r["id"], r["nomor_berkas"]),
                       "nib": r["nib"], "desa": r["desa"], "desa_jenis": r["desa_jenis"],
                       "kecamatan": r["kecamatan"], "pemohon": p["nama"] if p else None,
-                      "foto_masuk": sum(x["jumlah"] for x in pemotret), "pemotret": pemotret})
+                      "foto_masuk": sum(x["jumlah"] for x in pemotret), "pemotret": pemotret,
+                      # Supaya HP tahu persis fotonya yang sudah sampai, tanpa menghitung dua kali
+                      "kunci": [x["kunci"] for x in k.execute(
+                          "SELECT kunci FROM foto_hp WHERE berkas_id=? ORDER BY id", (r["id"],))]})
     return hasil
 
 

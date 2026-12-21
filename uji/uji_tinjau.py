@@ -158,7 +158,7 @@ class UjiApi(DasarTinjau):
         self.assertEqual([b["id"] for b in j["berkas"]], [bid])
         b = j["berkas"][0]
         self.assertEqual(set(b), {"id", "nomor_berkas", "nib", "desa", "desa_jenis", "kecamatan",
-                                  "pemohon", "foto_masuk", "pemotret"})
+                                  "pemohon", "foto_masuk", "pemotret", "kunci"})
         self.assertEqual((b["nomor_berkas"], b["nib"], b["pemohon"], b["foto_masuk"], b["pemotret"]),
                          ("77/2026", "30.05.02.10.00571", "Uji Penerima", 0, []))
 
@@ -196,6 +196,8 @@ class UjiApi(DasarTinjau):
         self.assertEqual(b["foto_masuk"], 3)
         self.assertEqual([(p["nama"], p["jumlah"]) for p in b["pemotret"]], [("Budi", 2), ("Ani", 1)])
         self.assertTrue(all(p["terakhir"] for p in b["pemotret"]))
+        # HP menghitung sendiri fotonya yang belum sampai: kunci foto yang sudah diterima
+        self.assertEqual(sorted(b["kunci"]), ["kunci-a1", "kunci-b1", "kunci-b2"])
 
     def test_pemotret_dihapus_tetap_terhitung(self):
         bid = self.berkas_ani()
