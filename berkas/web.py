@@ -1237,6 +1237,13 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
   {kotak("Kewenangan penetapan", "kewenangan", KEWENANGAN, d["kewenangan"])}
   {kotak("Status berkas", "status", STATUS, d["status"])}
 </div>
+<div style="margin-top:.75rem">
+  <input type="hidden" name="tinjau_lapang" value="0">
+  <label class="centang-sebaris"><input type="checkbox" name="tinjau_lapang" value="1"{" checked" if d.get("tinjau_lapang") else ""}>
+    Akan ditinjau lapang</label>
+  <div class="petunjuk">Berkas ini tampil di daftar Tinjau lapang SIPANTAS Mobile semua petugas.
+    Terpasang sendiri saat Surat Tugas dicetak, lepas saat BAP dicetak.</div>
+</div>
 <div class="grid g3" style="margin-top:.75rem">
   {bidang("Nomor berkas", "nomor_berkas", d.get("nomor_berkas"))}
   {bidang("Tanggal surat permohonan", "tanggal_permohonan", d.get("tanggal_permohonan"), "date")}

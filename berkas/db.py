@@ -192,7 +192,9 @@ CREATE TABLE IF NOT EXISTS berkas (
   catatan TEXT,
   dibuat_oleh INTEGER REFERENCES pengguna(id),
   dibuat TEXT NOT NULL DEFAULT (datetime('now','localtime')),
-  diubah TEXT
+  diubah TEXT,
+  -- 1 = tampil di daftar Tinjau lapang SIPANTAS Mobile (foto_hp.daftar_tinjau)
+  tinjau_lapang INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS pihak (
   id INTEGER PRIMARY KEY,
@@ -1138,6 +1140,7 @@ def _tambah_kolom(k, tabel, kolom, tipe="TEXT"):
 
 def migrasi(k):
     """Samakan basis data lama dengan skema sekarang."""
+    _tambah_kolom(k, "berkas", "tinjau_lapang", "INTEGER NOT NULL DEFAULT 0")
     for kolom, _, _, _ in URAIAN_BAKU:
         _tambah_kolom(k, "bidang_tanah", kolom)
     for kolom in KOLOM_RINCIAN:

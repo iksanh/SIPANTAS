@@ -201,6 +201,10 @@ def terbitkan(k, berkas_id, jenis, pengguna_id=None):
     nomor = {"risalah": c["nomor_risalah"], "sk": c["nomor_sk"]}.get(jenis, "")
     k.execute("INSERT INTO dokumen_terbit (berkas_id,jenis_dokumen,nomor,nama_file,dicetak_oleh) "
               "VALUES (?,?,?,?,?)", (berkas_id, jenis, nomor, nama_file, pengguna_id))
+    # Surat Tugas berarti berkas akan turun ke lapangan; BAP berarti sudah selesai di sana.
+    if jenis in ("surat_tugas", "bap"):
+        k.execute("UPDATE berkas SET tinjau_lapang=? WHERE id=?",
+                  (1 if jenis == "surat_tugas" else 0, berkas_id))
     k.commit()
     return tujuan
 

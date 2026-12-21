@@ -119,6 +119,12 @@ def simpan(k, f, berkas_id=None, pengguna_id=None):
                "jenis_hak_rekomendasi,jenis_kegiatan,asal_tanah,kewenangan,status,catatan,"
                "dibuat_oleh) VALUES (?,?,?,?,?,?,?,?,?,?)", kolom + (pengguna_id,))
 
+    # Centang "Akan ditinjau lapang": medan tersembunyi 0 + centang 1. Formulir
+    # yang tidak membawa medan ini (salin, impor) tidak mengubah tandanya.
+    if "tinjau_lapang" in f:
+        c.execute("UPDATE berkas SET tinjau_lapang=? WHERE id=?",
+                  (1 if "1" in f.getlist("tinjau_lapang") else 0, berkas_id))
+
     # ---- pihak: ditulis ulang seluruhnya
     c.execute("DELETE FROM pihak WHERE berkas_id=?", (berkas_id,))
     if satu("penerima_nama"):
