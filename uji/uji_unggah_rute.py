@@ -175,5 +175,67 @@ class UjiTampilan(Dasarunggah):
             self.assertNotIn("data-unggah", j.get_data(as_text=True))
 
 
+class UjiBacaKtp(Dasarunggah):
+    """Tombol "Baca dari KTP" di Pihak lain: KTP dibaca lalu dibuang, tidak disimpan."""
+
+    TAK_TERBACA = "KTP tidak terbaca — coba foto lebih terang dan tegak."
+
+    def baca(self, klien, isi=None, nama="ktp.pdf"):
+        data = {} if isi is None else {"berkas": (io.BytesIO(isi), nama)}
+        return klien.post("/unggah/baca-ktp", data=data, content_type="multipart/form-data")
+
+    def jejak(self):
+        """Semua yang bisa tertinggal dari unggahan: baris tabel dan file."""
+        k = db.sambung()
+        try:
+            n = [k.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                 for t in ("unggahan", "unggahan_dokumen")]
+        finally:
+            k.close()
+        return n, sorted(os.listdir(unggah.DIR_UNGGAHAN))
+
+    def test_ktp_terbaca(self):
+        j = self.baca(self.klien(masuk=True), c.pdf_teks([c.TEKS_KTP]))
+        self.assertEqual(j.status_code, 200, j.get_data(as_text=True))
+        h = j.get_json()
+        self.assertEqual(h["pihak"]["nik"], "7503074512900001")
+        self.assertEqual(h["pihak"]["nama"], "SITI AMINAH")
+        self.assertEqual(h["peringatan"], [])
+
+    def test_ktp_di_halaman_kedua(self):
+        j = self.baca(self.klien(masuk=True), c.pdf_teks([c.TEKS_SPPF, c.TEKS_KTP]))
+        self.assertEqual(j.status_code, 200, j.get_data(as_text=True))
+        self.assertEqual(j.get_json()["pihak"]["nik"], "7503074512900001")
+
+    def test_tidak_menyimpan_apa_pun(self):
+        a = self.klien(masuk=True)
+        sebelum = self.jejak()
+        self.assertEqual(self.baca(a, c.pdf_teks([c.TEKS_KTP])).status_code, 200)
+        self.assertEqual(self.jejak(), sebelum)
+
+    def test_bukan_ktp(self):
+        j = self.baca(self.klien(masuk=True), c.pdf_teks([c.TEKS_SPPF]))
+        self.assertEqual(j.status_code, 422)
+        self.assertEqual(j.get_json()["galat"], self.TAK_TERBACA)
+
+    def test_bukan_gambar(self):
+        j = self.baca(self.klien(masuk=True), b"halo", "ktp.txt")
+        self.assertEqual(j.status_code, 400)
+        self.assertTrue(j.get_json()["galat"])
+
+    def test_tanpa_file(self):
+        self.assertEqual(self.baca(self.klien(masuk=True)).status_code, 400)
+
+    def test_ocr_belum_terpasang(self):
+        with mock.patch.object(ocr, "TERSEDIA", False):
+            j = self.baca(self.klien(masuk=True), c.pdf_teks([c.TEKS_KTP]))
+        self.assertEqual(j.status_code, 503)
+        self.assertEqual(j.get_json()["galat"], ocr.PESAN_PASANG)
+
+    def test_perlu_masuk(self):
+        j = self.baca(self.klien(), c.pdf_teks([c.TEKS_KTP]))
+        self.assertNotEqual(j.status_code, 200)
+
+
 if __name__ == "__main__":
     unittest.main()

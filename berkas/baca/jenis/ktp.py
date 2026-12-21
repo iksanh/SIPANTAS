@@ -50,6 +50,11 @@ def _ttl(v):
     return f"{_judul(m.group(1))}, {m.group(2).replace('/', '-').replace('.', '-')}"
 
 
+def ada_nik(teks):
+    """Benar bila teks punya baris berlabel NIK, tanda halaman itu KTP."""
+    return any(_POLA["nik"].match(b) for b in (teks or "").splitlines())
+
+
 def urai(teks):
     n = _nilai(teks or "")
     peringatan = []
