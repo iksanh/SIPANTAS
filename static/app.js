@@ -1995,6 +1995,91 @@
     };
   }
 
+  /* ------------- Baca dari KTP (kartu Pihak lain, web._baca_ktp) ------------- */
+  /* File KTP dikirim ke /unggah/baca-ktp, yang membacanya lalu membuangnya —
+     server tidak menyimpan apa pun. Gambar pratinjau dibuat di browser dari
+     file pilihan petugas. Medan pratinjau sengaja tanpa name supaya tidak ikut
+     Simpan; yang tersimpan hanya baris Pihak lain yang diisi tombol Masukkan. */
+  var KOLOM_KTP = [["nama", "Nama"], ["nik", "NIK"], ["ttl", "Tempat, tanggal lahir"],
+                   ["pekerjaan", "Pekerjaan"], ["alamat", "Alamat"]];
+
+  function pasangBacaKtp() {
+    var tombol = document.querySelector("[data-baca-ktp]");
+    var masukan = document.querySelector("[data-baca-ktp-file]");
+    var isi = document.querySelector("[data-baca-ktp-isi]");
+    var form = tombol && tombol.closest("form");
+    if (!form || !masukan || !isi) return;
+    var urlGambar = null;
+
+    function pesan(kelas, html) {
+      isi.innerHTML = html ? '<div class="pesan ' + kelas + '" style="margin:0"><div>' + html + "</div></div>" : "";
+    }
+    function lepas() {
+      // File KTP tidak ditahan halaman lebih lama dari yang perlu.
+      if (urlGambar) URL.revokeObjectURL(urlGambar);
+      urlGambar = null;
+      masukan.value = "";
+    }
+
+    tombol.addEventListener("click", function () { masukan.click(); });
+    masukan.addEventListener("change", function () {
+      var berkas = masukan.files && masukan.files[0];
+      if (!berkas) return;
+      var data = new FormData();
+      data.append("berkas", berkas);
+      if (form.elements._csrf) data.append("_csrf", form.elements._csrf.value);
+      tombol.disabled = true;
+      tombol.classList.add("sibuk");
+      pesan("", "Membaca KTP…");
+      fetch("/unggah/baca-ktp", { method: "POST", body: data, credentials: "same-origin",
+                                  headers: { Accept: "application/json" } })
+        .then(function (r) {
+          if (r.status === 401) throw new Error("Sesi habis — muat ulang halaman lalu masuk lagi.");
+          return r.json().catch(function () {
+            throw new Error(r.status === 400 ? "Halaman sudah terlalu lama terbuka — muat ulang lalu coba lagi."
+              : "Jawaban server tidak terbaca (" + r.status + ").");
+          }).then(function (j) { if (!r.ok || j.galat) throw new Error(j.galat || "Gagal (" + r.status + ")."); return j; });
+        })
+        .then(function (h) { tampilkan(h, berkas); })
+        .catch(function (ex) { lepas(); pesan("galat", escOcr(ex.message || ex)); })
+        .then(function () { tombol.disabled = false; tombol.classList.remove("sibuk"); });
+    });
+
+    function tampilkan(h, berkas) {
+      if (urlGambar) URL.revokeObjectURL(urlGambar);
+      urlGambar = /^image\//.test(berkas.type) ? URL.createObjectURL(berkas) : null;
+      var contoh = form.querySelector('[data-dinamis="lain"] template');
+      var peran = contoh && contoh.content.querySelector('[name="lain_peran"]');
+      var p = h.pihak || {};
+      isi.innerHTML = '<div class="unggah-verifikasi">' +
+        (urlGambar ? '<div class="unggah-gambar"><img alt="KTP yang dibaca" src="' + urlGambar + '"></div>' : "") +
+        "<div>" + daftarIngat(h) +
+        (peran ? '<label>Peran</label><select data-ktp-peran>' + peran.innerHTML + "</select>" : "") +
+        KOLOM_KTP.map(function (x) {
+          return '<label style="margin-top:.4rem">' + escOcr(x[1]) + '</label><input data-ktp="' + x[0] +
+            '" value="' + escOcr(p[x[0]]) + '">';
+        }).join("") +
+        '<p class="petunjuk">Periksa dan betulkan bila ada yang salah baca.</p>' +
+        '<button type="button" class="btn utama kecil" data-ktp-masukkan>Masukkan</button> ' +
+        '<button type="button" class="btn kecil" data-ktp-batal>Batal</button></div></div>';
+      var ambil = function (k) { return isi.querySelector('[data-ktp="' + k + '"]').value.trim(); };
+      isi.querySelector("[data-ktp-batal]").addEventListener("click", function () { lepas(); pesan("", ""); });
+      isi.querySelector("[data-ktp-masukkan]").addEventListener("click", function () {
+        var nama = ambil("nama"), nik = ambil("nik");
+        if (!nama && !nik) { isi.querySelector('[data-ktp="nama"]').focus(); return; }
+        var b = barisLain(form, { nama: nama, nik: nik });
+        if (!b) return;
+        var pilihPeran = isi.querySelector("[data-ktp-peran]");
+        if (pilihPeran) setelMedan(b.querySelector('[name="lain_peran"]'), pilihPeran.value);
+        KOLOM_KTP.forEach(function (x) { setelMedan(b.querySelector('[name="lain_' + x[0] + '"]'), ambil(x[0])); });
+        lepas();
+        pesan("baik", "Data KTP dimasukkan ke Pihak lain. Tekan <b>Simpan</b> untuk menyimpan.");
+        var m = b.querySelector('[name="lain_nama"]');
+        if (m) m.focus();
+      });
+    }
+  }
+
   function pasangUnggah() {
     document.querySelectorAll("[data-unggah]").forEach(function (kartu) {
       var form = kartu.closest("form");
@@ -3508,6 +3593,7 @@
     pasangUbahHuruf();
     pasangOcr();
     pasangUnggah();
+    pasangBacaKtp();
     pasangKolektif();
     pasangCekDokumen();
     pasangLihatFoto();
