@@ -14,7 +14,9 @@ import re
 import secrets
 from urllib.parse import quote, urlparse
 
-from flask import Flask, Response, abort, g, redirect, request
+import io
+
+from flask import Flask, Request, Response, abort, g, redirect, request
 
 from . import db, izin, jalur, sesi, web
 from .rute import (auth, berkas, foto_hp, hp, pengaturan, pradaftar, privasi, referensi,
@@ -37,6 +39,21 @@ MEDAN_CSRF = "_csrf"
 POLA_FORM = re.compile(r'<form\b[^>]*\bmethod="post"[^>]*>', re.I)
 
 
+# Rute yang file unggahannya hanya boleh ada di memori. Werkzeug menaruh file
+# di atas 500 KB ke file sementara di disk; untuk KTP itu dilarang pemilik
+# ("KTP jangan disimpan, cukup untuk baca saja").
+TANPA_DISK = {"/unggah/baca-ktp"}
+
+
+class Permintaan(Request):
+    def _get_file_stream(self, total_content_length, content_type, filename=None,
+                         content_length=None):
+        if self.path in TANPA_DISK:
+            return io.BytesIO()
+        return super()._get_file_stream(total_content_length, content_type, filename,
+                                        content_length)
+
+
 def buat_aplikasi():
     app = Flask(
         __name__,
@@ -46,6 +63,7 @@ def buat_aplikasi():
         # Jinja nanti tinggal di tampilan/ saat web.py mulai dibongkar.
         template_folder=os.path.join(jalur.AKAR, "tampilan"),
     )
+    app.request_class = Permintaan
     app.config.update(
         SECRET_KEY=os.environ.get("KUNCI_RAHASIA") or os.urandom(32),
         SEND_FILE_MAX_AGE_DEFAULT=300,      # sama dengan _statis() yang lama

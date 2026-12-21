@@ -2022,6 +2022,14 @@
     }
 
     tombol.addEventListener("click", function () { masukan.click(); });
+    // Pratinjau ada di dalam formulir berkas: Enter di sini berarti Masukkan,
+    // bukan menyimpan seluruh berkas tanpa data KTP-nya.
+    isi.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter" || ev.target.tagName !== "INPUT") return;
+      ev.preventDefault();
+      var m = isi.querySelector("[data-ktp-masukkan]");
+      if (m) m.click();
+    });
     masukan.addEventListener("change", function () {
       var berkas = masukan.files && masukan.files[0];
       if (!berkas) return;

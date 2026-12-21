@@ -213,6 +213,17 @@ class UjiBacaKtp(Dasarunggah):
         self.assertEqual(self.baca(a, c.pdf_teks([c.TEKS_KTP])).status_code, 200)
         self.assertEqual(self.jejak(), sebelum)
 
+    def test_ktp_besar_tidak_singgah_di_disk(self):
+        """Foto HP biasanya beberapa MB. Werkzeug menaruh unggahan di atas 500 KB ke
+        file sementara di disk; untuk KTP itu tidak boleh terjadi sama sekali."""
+        isi = c.pdf_teks([c.TEKS_KTP]) + b"\n%" + b"x" * (700 * 1024)   # PDF tetap terbaca
+        import werkzeug.formparser as fp
+        with mock.patch.object(fp, "SpooledTemporaryFile",
+                               side_effect=AssertionError("KTP ditulis ke file sementara")) as s:
+            j = self.baca(self.klien(masuk=True), isi)
+        self.assertEqual(j.status_code, 200, j.get_data(as_text=True))
+        self.assertFalse(s.called)
+
     def test_bukan_ktp(self):
         j = self.baca(self.klien(masuk=True), c.pdf_teks([c.TEKS_SPPF]))
         self.assertEqual(j.status_code, 422)
