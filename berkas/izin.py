@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """Siapa boleh berbuat apa.
 
-Dua peran saja, disimpan di kolom `pengguna.peran`:
+Peran disimpan di kolom `pengguna.peran`:
 
     admin     seluruh aplikasi
     petugas   berkas miliknya sendiri, dan membaca data referensi
+    koorsub   di web sama dengan petugas; di HP memeriksa dan mengoreksi
+              dokumen yang ditandai Siap koreksi (berkas/koreksi.py)
 
 Kepemilikan berkas ada di kolom `berkas.dibuat_oleh`. Berkas hasil impor
 Excel kolomnya NULL — tidak ada yang mengetiknya lewat aplikasi ini. Arsip
@@ -23,13 +25,19 @@ from flask import abort, g
 
 ADMIN = "admin"
 PETUGAS = "petugas"
+KOORSUB = "koorsub"
 
-NAMA_PERAN = {ADMIN: "Administrator", PETUGAS: "Petugas"}
-PILIHAN_PERAN = [(PETUGAS, "Petugas"), (ADMIN, "Administrator")]
+NAMA_PERAN = {ADMIN: "Administrator", PETUGAS: "Petugas", KOORSUB: "Koorsub"}
+PILIHAN_PERAN = [(PETUGAS, "Petugas"), (KOORSUB, "Koorsub"), (ADMIN, "Administrator")]
 
 
 def admin(pengguna):
     return bool(pengguna) and pengguna.get("peran") == ADMIN
+
+
+def koorsub(pengguna):
+    """Boleh memeriksa dokumen Siap koreksi: Koorsub, dan admin untuk menggantikannya."""
+    return bool(pengguna) and pengguna.get("peran") in (KOORSUB, ADMIN)
 
 
 def boleh_lihat(pengguna, dibuat_oleh):

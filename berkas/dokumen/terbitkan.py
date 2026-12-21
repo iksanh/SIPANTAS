@@ -102,8 +102,11 @@ def _kepala_lampiran(c, d):
             ("Tanggal pemeriksaan", c.get("tgl_bap", ""))]
 
 
-def rakit(k, berkas_id, jenis):
+def rakit(k, berkas_id, jenis, tujuan=None):
     """Rakit DOCX-nya saja: tanpa nomor baru, tanpa catatan arsip.
+
+    `tujuan` diisi untuk menulis ke tempat lain selain folder keluaran (koreksi
+    Koorsub), supaya dokumen yang sudah terbit di sana tidak tertimpa.
 
     Dipakai `terbitkan()` dan dipakai lagi kalau dokumen lama diminta padahal
     berkasnya sudah dibuang dari folder keluaran untuk menghemat tempat.
@@ -132,7 +135,7 @@ def rakit(k, berkas_id, jenis):
             f"Template {jenis}.docx belum ada. Jalankan: python siapkan_template.py")
 
     foto, kepala = [], []
-    tujuan = os.path.join(DIR_KELUARAN, _nama_file(d, jenis))
+    tujuan = tujuan or os.path.join(DIR_KELUARAN, _nama_file(d, jenis))
     with tempfile.TemporaryDirectory(prefix="foto-bap-") as sementara:
         if jenis == "bap":
             foto = _foto_bap(d, sementara)

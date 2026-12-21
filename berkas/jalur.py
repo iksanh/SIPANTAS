@@ -30,6 +30,8 @@ CADANGAN = os.path.join(TEMPLATE, "cadangan")
 
 KELUARAN = os.path.join(AKAR, "keluaran")
 PRATINJAU = os.path.join(AKAR, "pratinjau")
+# PDF yang dibekukan untuk diperiksa Koorsub dan PDF koreksinya (berkas/koreksi.py).
+KOREKSI = os.path.join(AKAR, "koreksi")
 STATIS = os.path.join(AKAR, "static")
 
 
