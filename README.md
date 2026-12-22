@@ -460,6 +460,7 @@ Varian yang salah satu dokumennya belum ada jatuh kembali ke template baku.
 | `bap.docx`, `risalah.docx`, `sk.docx` | Hak Milik dan hak lainnya |
 | `bap-wakaf.docx`, `risalah-wakaf.docx`, `sk-wakaf.docx` | Hak Wakaf |
 | `bap-hp.docx`, `risalah-hp.docx`, `sk-hp.docx` | Hak Pakai (perorangan dan badan hukum) |
+| `bap-hpbh.docx`, `risalah-hpbh.docx`, `sk-hpbh.docx` | Hak Pakai Badan Hukum (jenis hak `HPBH`) |
 
 ### Yang diisi pada berkas wakaf
 

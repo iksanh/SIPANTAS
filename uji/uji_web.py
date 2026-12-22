@@ -944,7 +944,7 @@ class Tampilan(Dasar):
         self.assertEqual(sorted(re.findall(r'id="b-(tpl-[\w-]+)"', hgbbh)),
                          ["tpl-risalah-hgbbh", "tpl-sk-hgbbh"])
         self.assertEqual(sorted(re.findall(r'id="b-(tpl-[\w-]+)"', hpbh)),
-                         ["tpl-risalah-hpbh", "tpl-sk-hpbh"])
+                         ["tpl-bap-hpbh", "tpl-risalah-hpbh", "tpl-sk-hpbh"])
         # surat tugas juga berlaku untuk semua jenis hak: tabnya sendiri
         self.assertEqual(sorted(re.findall(r'id="b-(tpl-[\w-]+)"', tugas)),
                          ["tpl-surat_tugas"])

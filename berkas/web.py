@@ -3749,7 +3749,8 @@ berawalan <code>hgb_</code>, mis. <code>{{{{hgb_asal_frasa}}}}</code> (asal Tana
 {"".join(set_kartu["hgbbh"])}</div>
 <div class="panel" id="t-hpbh">
 <p class="petunjuk" style="margin:0 0 .8rem">Hak Pakai dengan jangka waktu untuk badan hukum
-(jenis hak HPBH). BAP-nya memakai BAP baku di tab Hak Milik &amp; hak lain. Penanda khususnya
+(jenis hak HPBH). BAP, Risalah, dan SK-nya template sendiri: menggantinya tidak mengubah
+dokumen jenis hak lain. Penanda khususnya
 berawalan <code>hpbh_</code>, mis. <code>{{{{hpbh_tata_ruang_frasa}}}}</code> (kesesuaian tata
 ruang) dan <code>{{{{*hpbh_pertimbangan.uraian}}}}</code> (pertimbangan lapangan), diisi dari
 tab Pihak, Bidang tanah, dan Dokumen.</p>

@@ -51,7 +51,6 @@ VARIAN = {
 # kunci() memakai template bakunya: HGB Badan Hukum memakai BAP baku.
 DOKUMEN_VARIAN = {
     "hgbbh": ("risalah", "sk"),
-    "hpbh": ("risalah", "sk"),
 }
 # Bukan tata naskah, jadi tidak ikut perkalian DOKUMEN x VARIAN di _susun_jenis.
 VARIAN_LOKET = "loket"

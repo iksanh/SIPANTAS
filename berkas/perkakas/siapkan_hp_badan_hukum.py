@@ -16,7 +16,8 @@ Pakai yang sudah ada. Alasan khusus contoh (tanah di sempadan sungai) jadi isian
 «pertimbangan lapangan» yang boleh kosong. Kalimat «dimohon … direkomendasikan
 Hak Pakai» hanya tercetak bila jenis hak yang dimohon bukan Hak Pakai.
 
-BAP-nya tidak dibangun: berkas Hak Pakai Badan Hukum memakai BAP baku (bap.docx).
+BAP-nya (bap-hpbh.docx) tidak dibangun di sini: awalnya salinan BAP baku, lalu
+disunting sendiri lewat menu Template.
 
 Setiap perubahan mencari kalimat jangkarnya di dokumen contoh. Kalau tidak ketemu
 (contohnya diganti dokumen lain), perkakas berhenti dan menyebut kalimat mana —

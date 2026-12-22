@@ -759,8 +759,8 @@ JENIS_HAK = [
      "baru",
      "Pasal 111 ayat (3) Permen ATR/BPN 18/2021 (Hak Pakai selama dipergunakan)",
      "HP", "hptp", 3),
-    # Hak Pakai dengan jangka waktu untuk badan hukum: Risalah dan SK sendiri
-    # (risalah/sk-hpbh), BAP-nya BAP baku. Nomor SK-nya tetap berkode HP.
+    # Hak Pakai dengan jangka waktu untuk badan hukum: tata naskahnya
+    # sendiri (bap/risalah/sk-hpbh). Nomor SK-nya tetap berkode HP.
     ("HPBH", "Hak Pakai Badan Hukum", 1, 30, 20, 30, 1,
      "badan_hukum",
      "baru",

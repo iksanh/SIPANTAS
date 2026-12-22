@@ -7,7 +7,9 @@ dokumen yang dirakit dari isian itu. Data pemohon asli tidak disentuh.
 
     python -m unittest uji.uji_hp_badan_hukum
 """
+import os
 import unittest
+from unittest import mock
 
 from berkas import db
 from berkas.dokumen import konteks, templat, terbitkan
@@ -194,9 +196,7 @@ class HpBadanHukum(DasarWeb):
         self.assertEqual(hp["subjek_boleh"], "perorangan,badan_hukum,instansi")
         self.assertEqual(templat.kunci("risalah", "hpbh"), "risalah-hpbh")
         self.assertEqual(templat.kunci("sk", "hpbh"), "sk-hpbh")
-        # BAP sama dengan BAP baku
-        self.assertEqual(templat.kunci("bap", "hpbh"), "bap")
-        self.assertNotIn("bap-hpbh", templat.JENIS)
+        self.assertEqual(templat.kunci("bap", "hpbh"), "bap-hpbh")
 
     def test_slot_tata_ruang_tidak_dobel(self):
         kategori = [x[0] for x in db.SEMUA_BAKU]
@@ -256,10 +256,14 @@ class HpBadanHukum(DasarWeb):
         self.assertIn(PERTIMBANGAN[0], self._muat(bid)["tanah"]["pertimbangan_lapang"])
 
     # --------------------------------------------------------- dokumen
-    def test_bap_memakai_bap_baku(self):
+    def test_bap_memakai_template_sendiri(self):
+        """BAP HPBH disunting sendiri: yang dirakit bap-hpbh.docx, bukan bap.docx."""
         _, bid = self._berkas()
-        bap = self._teks(bid, "bap")
-        self.assertNotIn("{{", bap)
+        with mock.patch.object(terbitkan.docxgen, "render",
+                               wraps=terbitkan.docxgen.render) as render:
+            bap = self._teks(bid, "bap")
+        self.assertEqual(os.path.basename(render.call_args.args[0]), "bap-hpbh.docx")
+        self._bersih(bap, "bap")
         self.assertIn(NAMA, bap)
 
     def test_risalah(self):
@@ -573,7 +577,7 @@ class HpBadanHukum(DasarWeb):
     def test_tab_template(self):
         halaman = self.klien(masuk=True).get("/template").get_data(as_text=True)
         self.assertIn('id="t-hpbh"', halaman)
-        for nama in ("Risalah · Hak Pakai Badan Hukum", "SK · Hak Pakai Badan Hukum"):
+        for nama in ("BAP · Hak Pakai Badan Hukum", "Risalah · Hak Pakai Badan Hukum", "SK · Hak Pakai Badan Hukum"):
             self.assertIn(nama, halaman)
         self.assertIn("{{hpbh_tata_ruang_frasa}}", halaman)    # penandanya dikenali
         self.assertIn("{{hpbh_akta_pf}}", halaman)
