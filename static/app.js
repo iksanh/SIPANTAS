@@ -2008,20 +2008,30 @@
     };
   }
 
-  /* ------------- Baca dari KTP (kartu Pihak lain, web._baca_ktp) ------------- */
+  /* ------- Baca dari KTP (kartu Penerima hak dan Pihak lain, web._baca_ktp) ------- */
   /* File KTP dikirim ke /unggah/baca-ktp, yang membacanya lalu membuangnya —
      server tidak menyimpan apa pun. Gambar pratinjau dibuat di browser dari
      file pilihan petugas. Medan pratinjau sengaja tanpa name supaya tidak ikut
-     Simpan; yang tersimpan hanya baris Pihak lain yang diisi tombol Masukkan. */
+     Simpan; yang tersimpan hanya isian kartu yang diisi tombol Masukkan.
+     data-baca-ktp="penerima" mengisi kartu Penerima hak (termasuk jenis
+     kelamin); "lain" menambah/memperbarui baris Pihak lain (dengan Peran). */
   var KOLOM_KTP = [["nama", "Nama"], ["nik", "NIK"], ["ttl", "Tempat, tanggal lahir"],
                    ["pekerjaan", "Pekerjaan"], ["alamat", "Alamat"]];
+  var KOLOM_KTP_PENERIMA = [["nama", "Nama"], ["nik", "NIK"], ["ttl", "Tempat, tanggal lahir"],
+                            ["jenis_kelamin", "Jenis kelamin"], ["pekerjaan", "Pekerjaan"],
+                            ["alamat", "Alamat"]];
 
   function pasangBacaKtp() {
-    var tombol = document.querySelector("[data-baca-ktp]");
-    var masukan = document.querySelector("[data-baca-ktp-file]");
-    var isi = document.querySelector("[data-baca-ktp-isi]");
+    document.querySelectorAll("[data-baca-ktp-kotak]").forEach(pasangSatuBacaKtp);
+  }
+
+  function pasangSatuBacaKtp(kotak) {
+    var tombol = kotak.querySelector("[data-baca-ktp]");
+    var masukan = kotak.querySelector("[data-baca-ktp-file]");
+    var isi = kotak.querySelector("[data-baca-ktp-isi]");
     var form = tombol && tombol.closest("form");
     if (!form || !masukan || !isi) return;
+    var kePenerima = tombol.getAttribute("data-baca-ktp") === "penerima";
     var urlGambar = null;
 
     function pesan(kelas, html) {
@@ -2038,7 +2048,7 @@
     // Pratinjau ada di dalam formulir berkas: Enter di sini berarti Masukkan,
     // bukan menyimpan seluruh berkas tanpa data KTP-nya.
     isi.addEventListener("keydown", function (ev) {
-      if (ev.key !== "Enter" || ev.target.tagName !== "INPUT") return;
+      if (ev.key !== "Enter" || (ev.target.tagName !== "INPUT" && ev.target.tagName !== "SELECT")) return;
       ev.preventDefault();
       var m = isi.querySelector("[data-ktp-masukkan]");
       if (m) m.click();
@@ -2066,37 +2076,90 @@
         .then(function () { tombol.disabled = false; tombol.classList.remove("sibuk"); });
     });
 
+    /* Kartu Penerima hak yang sudah berisi orang lain (NIK, atau nama bila NIK
+       tak terbaca, berbeda): nama lamanya, supaya petugas tahu ada yang diganti. */
+    function penerimaLain(nama, nik) {
+      var lama = nilaiForm(form, "penerima_nama").trim(), nikLama = nilaiForm(form, "penerima_nik").trim();
+      if (!lama && !nikLama) return "";
+      var beda = nik && nikLama ? nik !== nikLama : !!nama && lama.toLowerCase() !== nama.toLowerCase();
+      return beda ? (lama || nikLama) : "";
+    }
+
+    function medanPratinjau(x, nilai) {
+      if (x[0] === "jenis_kelamin") {
+        return '<label style="margin-top:.4rem">' + escOcr(x[1]) + '</label><select data-ktp="jenis_kelamin">' +
+          ["", "Laki-laki", "Perempuan"].map(function (v) {
+            return '<option value="' + v + '"' + (v === (nilai || "") ? " selected" : "") + ">" +
+              (v || "- pilih -") + "</option>";
+          }).join("") + "</select>";
+      }
+      return '<label style="margin-top:.4rem">' + escOcr(x[1]) + '</label><input data-ktp="' + x[0] +
+        '" value="' + escOcr(nilai) + '">';
+    }
+
     function tampilkan(h, berkas) {
       if (urlGambar) URL.revokeObjectURL(urlGambar);
       urlGambar = /^image\//.test(berkas.type) ? URL.createObjectURL(berkas) : null;
-      var contoh = form.querySelector('[data-dinamis="lain"] template');
+      var contoh = kePenerima ? null : form.querySelector('[data-dinamis="lain"] template');
       var peran = contoh && contoh.content.querySelector('[name="lain_peran"]');
+      var kolom = kePenerima ? KOLOM_KTP_PENERIMA : KOLOM_KTP;
       var p = h.pihak || {};
       isi.innerHTML = '<div class="unggah-verifikasi">' +
         (urlGambar ? '<div class="unggah-gambar"><img alt="KTP yang dibaca" src="' + urlGambar + '"></div>' : "") +
-        "<div>" + daftarIngat(h) +
+        "<div>" + daftarIngat(h) + '<div data-ktp-ganti></div>' +
         (peran ? '<label>Peran</label><select data-ktp-peran>' + peran.innerHTML + "</select>" : "") +
-        KOLOM_KTP.map(function (x) {
-          return '<label style="margin-top:.4rem">' + escOcr(x[1]) + '</label><input data-ktp="' + x[0] +
-            '" value="' + escOcr(p[x[0]]) + '">';
-        }).join("") +
+        kolom.map(function (x) { return medanPratinjau(x, p[x[0]]); }).join("") +
         '<p class="petunjuk">Periksa dan betulkan bila ada yang salah baca.</p>' +
         '<button type="button" class="btn utama kecil" data-ktp-masukkan>Masukkan</button> ' +
         '<button type="button" class="btn kecil" data-ktp-batal>Batal</button></div></div>';
       var ambil = function (k) { return isi.querySelector('[data-ktp="' + k + '"]').value.trim(); };
+      // Peringatan penggantian ikut nama/NIK di pratinjau yang sedang dibetulkan.
+      function segarkanGanti() {
+        var w = isi.querySelector("[data-ktp-ganti]");
+        if (!w || !kePenerima) return;
+        var lama = penerimaLain(ambil("nama"), ambil("nik"));
+        w.innerHTML = lama ? '<div class="pesan ingat" style="margin:0 0 .6rem"><div>Kartu Penerima hak sudah ' +
+          "berisi <b>" + escOcr(lama) + "</b>. Masukkan akan <b>menggantikannya</b>; bila orang itu juga " +
+          "pihak dalam berkas ini, pindahkan dulu ke Pihak lain.</div></div>" : "";
+      }
+      segarkanGanti();
+      isi.querySelectorAll('[data-ktp="nama"], [data-ktp="nik"]').forEach(function (el) {
+        el.addEventListener("input", segarkanGanti);
+      });
       isi.querySelector("[data-ktp-batal]").addEventListener("click", function () { lepas(); pesan("", ""); });
       isi.querySelector("[data-ktp-masukkan]").addEventListener("click", function () {
         var nama = ambil("nama"), nik = ambil("nik");
         if (!nama && !nik) { isi.querySelector('[data-ktp="nama"]').focus(); return; }
-        var b = barisLain(form, { nama: nama, nik: nik });
-        if (!b) return;
-        var pilihPeran = isi.querySelector("[data-ktp-peran]");
-        if (pilihPeran) setelMedan(b.querySelector('[name="lain_peran"]'), pilihPeran.value);
-        KOLOM_KTP.forEach(function (x) { setelMedan(b.querySelector('[name="lain_' + x[0] + '"]'), ambil(x[0])); });
+        var fokus;
+        if (kePenerima) {
+          // Orang lain menggantikan: isian lamanya yang tidak ada di KTP ikut
+          // dikosongkan, supaya pekerjaan/alamat orang lama tidak tertinggal.
+          var ganti = !!penerimaLain(nama, nik);
+          if (nilaiForm(form, "penerima_jenis_subjek") === "") setelMedan(form.elements.penerima_jenis_subjek, "perorangan");
+          kolom.forEach(function (x) {
+            var el = form.elements["penerima_" + x[0]], v = ambil(x[0]);
+            if (!v && ganti && el && !el.disabled && el.value) {
+              el.value = "";
+              el.classList.add("tersinkron");
+              picuOcr(el, "input");
+              picuOcr(el, "change");
+            } else {
+              setelMedan(el, v);
+            }
+          });
+          fokus = form.elements.penerima_nama;
+        } else {
+          var b = barisLain(form, { nama: nama, nik: nik });
+          if (!b) return;
+          var pilihPeran = isi.querySelector("[data-ktp-peran]");
+          if (pilihPeran) setelMedan(b.querySelector('[name="lain_peran"]'), pilihPeran.value);
+          kolom.forEach(function (x) { setelMedan(b.querySelector('[name="lain_' + x[0] + '"]'), ambil(x[0])); });
+          fokus = b.querySelector('[name="lain_nama"]');
+        }
         lepas();
-        pesan("baik", "Data KTP dimasukkan ke Pihak lain. Tekan <b>Simpan</b> untuk menyimpan.");
-        var m = b.querySelector('[name="lain_nama"]');
-        if (m) m.focus();
+        pesan("baik", "Data KTP dimasukkan ke " + (kePenerima ? "Penerima hak" : "Pihak lain") +
+          ". Tekan <b>Simpan</b> untuk menyimpan.");
+        if (fokus && fokus.focus) fokus.focus();
       });
     }
   }

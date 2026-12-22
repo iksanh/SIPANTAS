@@ -252,7 +252,7 @@ class UjiBacaKtp(Dasarunggah):
 
     def test_tombol_ada_di_berkas_baru(self):
         h = self.klien(masuk=True).get("/berkas/baru").get_data(as_text=True)
-        self.assertIn("data-baca-ktp>Baca dari KTP", h)
+        self.assertIn('data-baca-ktp="lain">Baca dari KTP', h)
         medan = re.search(r"<input[^>]*data-baca-ktp-file[^>]*>", h)
         self.assertIsNotNone(medan)
         self.assertNotIn("name=", medan.group(0), "file KTP tidak boleh ikut terkirim saat Simpan")
@@ -261,7 +261,30 @@ class UjiBacaKtp(Dasarunggah):
     def test_tombol_ada_di_berkas_lama(self):
         a = self.klien(masuk=True)
         bid = self.buat_berkas(a)
-        self.assertIn("data-baca-ktp>", a.get(f"/berkas/{bid}").get_data(as_text=True))
+        self.assertIn('data-baca-ktp="lain"', a.get(f"/berkas/{bid}").get_data(as_text=True))
+
+    @staticmethod
+    def kartu(h, kunci):
+        """HTML satu kartu formulir berkas, dari pembukanya sampai kartu berikutnya."""
+        awal = h.index(f'data-salin-kartu="{kunci}"')
+        akhir = h.find('<div class="kartu"', awal)
+        return h[awal:akhir if akhir > 0 else None]
+
+    def test_tombol_di_kartu_penerima(self):
+        """Penerima hak juga bisa diisi dari KTP, terpisah dari tombol Pihak lain."""
+        a = self.klien(masuk=True)
+        bid = self.buat_berkas(a)
+        for h in (a.get("/berkas/baru").get_data(as_text=True),
+                  a.get(f"/berkas/{bid}").get_data(as_text=True)):
+            penerima, lain = self.kartu(h, "penerima"), self.kartu(h, "lain")
+            self.assertIn('data-baca-ktp="penerima"', penerima)
+            self.assertNotIn('data-baca-ktp="lain"', penerima)
+            self.assertIn('data-baca-ktp="lain"', lain)
+            for kartu in (penerima, lain):
+                medan = re.search(r"<input[^>]*data-baca-ktp-file[^>]*>", kartu)
+                self.assertIsNotNone(medan)
+                self.assertNotIn("name=", medan.group(0))
+                self.assertIn("data-baca-ktp-isi", kartu)
 
     def test_tombol_hilang_tanpa_ocr(self):
         with mock.patch.object(ocr, "TERSEDIA", False):

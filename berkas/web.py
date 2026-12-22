@@ -908,16 +908,19 @@ def _isi_pihak(p=None):
             f'</div>')
 
 
-def _baca_ktp(boleh_ubah):
-    """Tombol "Baca dari KTP" di kartu Pihak lain (app.js: pasangBacaKtp).
+def _baca_ktp(boleh_ubah, tujuan):
+    """Tombol "Baca dari KTP" (app.js: pasangBacaKtp). tujuan "penerima" mengisi
+    kartu Penerima hak, "lain" menambah/memperbarui baris Pihak lain.
     KTP dibaca server lewat /unggah/baca-ktp lalu dibuang, tidak disimpan.
     Medan filenya sengaja tanpa name supaya tidak ikut terkirim saat Simpan."""
     if not boleh_ubah or not ocr.TERSEDIA:
         return ""
-    return """
-<button type="button" class="btn kecil" style="margin-top:.5rem" data-baca-ktp>Baca dari KTP</button>
+    return f"""
+<div data-baca-ktp-kotak>
+<button type="button" class="btn kecil" style="margin-top:.5rem" data-baca-ktp="{tujuan}">Baca dari KTP</button>
 <input type="file" accept="image/jpeg,image/png,application/pdf" data-baca-ktp-file hidden>
-<div data-baca-ktp-isi aria-live="polite" style="margin-top:.6rem"></div>"""
+<div data-baca-ktp-isi aria-live="polite" style="margin-top:.6rem"></div>
+</div>"""
 
 
 def _panel_unggah(d, baru, kunci="dokumen"):
@@ -1306,7 +1309,7 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
          penerima.get("jenis_kelamin"), "- pilih -", "menentukan sapaan Sdr./Sdri.")}
   {bidang("Pekerjaan", "penerima_pekerjaan", penerima.get("pekerjaan"))}
 </div>
-{area("Alamat", "penerima_alamat", penerima.get("alamat"), baris=2)}
+{area("Alamat", "penerima_alamat", penerima.get("alamat"), baris=2)}{_baca_ktp(boleh_ubah, "penerima")}
 </div></div>
 
 {kartu_subjek}
@@ -1325,7 +1328,7 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
   <template>{_baris_dinamis("lain", 0, _isi_pihak())}</template>
 </div>
 <button type="button" class="btn kecil" data-tambah="lain" style="margin-top:.5rem">
-  + Tambah pihak</button>{_baca_ktp(boleh_ubah)}
+  + Tambah pihak</button>{_baca_ktp(boleh_ubah, "lain")}
 </div></div>"""
 
     # ---- panel: tanah
