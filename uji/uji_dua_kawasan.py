@@ -3,7 +3,7 @@
 
 Redaksinya mengikuti contoh Berita Acara Kantah: «… berada dalam A dan B, sehingga
 bidang tanah tersebut “Sesuai Bersyarat” dan “Sesuai” berdasarkan Peraturan
-Daerah …». Berkas satu kawasan tidak boleh berubah sehuruf pun.
+Daerah …». Kata «berdasarkan» berlaku juga untuk satu kawasan.
 
     python -m unittest uji.uji_dua_kawasan
 """
@@ -77,13 +77,15 @@ class DuaKawasan(hpbh.HpBadanHukum):
         _, bid = self._berkas(**dict(DUA, kesesuaian="Sesuai"))
         bap = self._rapi(bid, "bap")
         self.assertIn(KEDUANYA, bap)
-        self.assertIn("tersebut Sesuai dengan Peraturan Daerah", bap)
+        self.assertIn("tersebut Sesuai berdasarkan Peraturan Daerah", bap)
 
-    def test_satu_kawasan_tidak_berubah(self):
+    def test_satu_kawasan(self):
         _, bid = self._berkas(rtrw_2="", kesesuaian_2="")
-        bap = self._rapi(bid, "bap")
-        self.assertIn("berada dalam Kawasan Perdagangan dan Jasa, sehingga bidang tanah "
-                      "tersebut Sesuai dengan Peraturan Daerah", bap)
+        for jenis in ("bap", "risalah", "sk"):
+            teks = self._rapi(bid, jenis)
+            self.assertIn("berada dalam Kawasan Perdagangan dan Jasa, sehingga bidang tanah "
+                          "tersebut Sesuai berdasarkan Peraturan Daerah", teks, jenis)
+            self.assertNotIn("Sesuai dengan Peraturan Daerah", teks, jenis)
 
     def test_sk_kolektif_memuat_kedua_kawasan(self):
         _, bid = self._berkas(**DUA)

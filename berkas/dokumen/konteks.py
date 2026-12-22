@@ -1345,13 +1345,16 @@ def _luas_akta_pf(r, luas_pbt):
 
 
 # ---- bidang yang terletak di dua kawasan RTRW
-# Template menulis «tersebut {{kesesuaian}} dengan Peraturan Daerah …». Untuk dua
-# kesesuaian yang berbeda bunyinya «“…” dan “…” berdasarkan Peraturan Daerah …»,
-# dan kata «sesuai» yang mendahului penanda di sebagian Risalah tidak dicetak.
+# Template menulis «tersebut {{kesesuaian}} dengan Peraturan Daerah …»; yang dicetak
+# selalu «… berdasarkan Peraturan Daerah …». Untuk dua kesesuaian yang berbeda
+# («“…” dan “…”»), kata «sesuai» yang mendahului penanda di sebagian Risalah juga
+# tidak dicetak.
 # Diterapkan saat merakit (docxgen.render), jadi templatenya tidak perlu diubah.
 # Yang diganti hanya kelompok pertama polanya.
-POLA_DUA_KESESUAIAN = (
+POLA_KESESUAIAN = (
     (re.compile(r"\{\{\s*kesesuaian\s*\}\}\s+(dengan)\s+Peraturan Daerah"), "berdasarkan"),
+)
+POLA_DUA_KESESUAIAN = POLA_KESESUAIAN + (
     (re.compile(r"\b(sesuai\s+)\{\{\s*kesesuaian\s*\}\}"), ""),
 )
 
@@ -1380,8 +1383,8 @@ def teks_kesesuaian(t):
 
 
 def pola_template(d):
-    """Penyesuaian kata di sekitar penanda untuk berkas ini (biasanya kosong)."""
-    return POLA_DUA_KESESUAIAN if _dua_kesesuaian(d.get("tanah") or {}) else ()
+    """Penyesuaian kata di sekitar penanda untuk berkas ini."""
+    return POLA_DUA_KESESUAIAN if _dua_kesesuaian(d.get("tanah") or {}) else POLA_KESESUAIAN
 
 
 def _periksa_dua_kawasan(t):

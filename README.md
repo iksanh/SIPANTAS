@@ -495,9 +495,11 @@ Yang diperiksa sebelum cetak, selain pemeriksaan yang berlaku umum:
 
 Tab **Bidang tanah** punya isian *Kawasan RTRW kedua* dan *Kesesuaian kawasan kedua*.
 Bila terisi, `{{rtrw}}` berisi «A dan B» dan `{{kesesuaian}}` berisi «“Sesuai Bersyarat”
-dan “Sesuai”» di semua dokumen; kata «dengan Peraturan Daerah» sesudahnya dicetak
-«berdasarkan Peraturan Daerah». Kesesuaian yang sama ditulis sekali seperti biasa.
-Templatenya tidak perlu diubah, dan berkas satu kawasan tidak berubah.
+dan “Sesuai”» di semua dokumen. Kesesuaian yang sama ditulis sekali seperti biasa.
+Templatenya tidak perlu diubah.
+
+Kata «dengan Peraturan Daerah» sesudah `{{kesesuaian}}` di template selalu dicetak
+«berdasarkan Peraturan Daerah», baik satu maupun dua kawasan.
 
 ## Tata naskah Hak Pakai: perorangan dan badan hukum
 
