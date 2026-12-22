@@ -491,6 +491,14 @@ Yang diperiksa sebelum cetak, selain pemeriksaan yang berlaku umum:
 | Domisili, NIK, pekerjaan tiap Wakif terisi (peringatan) | Risalah mencetaknya per orang |
 | Hak Wakaf tidak berjangka waktu | UU 41/2004 |
 
+## Bidang tanah di dua kawasan RTRW
+
+Tab **Bidang tanah** punya isian *Kawasan RTRW kedua* dan *Kesesuaian kawasan kedua*.
+Bila terisi, `{{rtrw}}` berisi «A dan B» dan `{{kesesuaian}}` berisi «“Sesuai Bersyarat”
+dan “Sesuai”» di semua dokumen; kata «dengan Peraturan Daerah» sesudahnya dicetak
+«berdasarkan Peraturan Daerah». Kesesuaian yang sama ditulis sekali seperti biasa.
+Templatenya tidak perlu diubah, dan berkas satu kawasan tidak berubah.
+
 ## Tata naskah Hak Pakai: perorangan dan badan hukum
 
 Pilih jenis hak `HP` di tab Berkas, dan ketiga dokumennya dirakit dari set Hak Pakai

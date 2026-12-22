@@ -66,24 +66,34 @@ def _ganti_di_paragraf(p, pengganti):
     if "{{" not in teks:
         return
 
+    potongan = []
+    for m in PENANDA.finditer(teks):
+        nilai = pengganti(m.group(1), m.group(2))
+        if nilai is not BIARKAN:
+            potongan.append((m.start(), m.end(), "" if nilai is None else str(nilai)))
+    _ganti_rentang(runs, potongan)
+
+
+def _ganti_pola(p, pola):
+    """Ganti kelompok pertama tiap pola [(regex, pengganti), ...] di paragraf ini."""
+    for cari, baru in pola:
+        runs = _runs_paragraf(p)
+        teks = "".join(r.text for r in runs)
+        potongan = [(*m.span(1), baru) for m in cari.finditer(teks)]
+        if potongan:
+            _ganti_rentang(runs, potongan)
+
+
+def _ganti_rentang(runs, potongan):
+    """Ganti tiap (awal, akhir, nilai) pada teks gabungan `runs`, urut dari depan."""
     # peta posisi karakter -> (indeks run, offset dalam run)
-    peta, pos = [], 0
+    peta = []
     for i, r in enumerate(runs):
         for j in range(len(r.text)):
             peta.append((i, j))
-        pos += len(r.text)
-
-    cocok = list(PENANDA.finditer(teks))
     isi_run = [r.text for r in runs]
 
-    for m in reversed(cocok):
-        nilai = pengganti(m.group(1), m.group(2))
-        if nilai is BIARKAN:
-            continue
-        if nilai is None:
-            nilai = ""
-        nilai = str(nilai)
-        a, b = m.start(), m.end()
+    for a, b, nilai in reversed(potongan):
         r_awal, o_awal = peta[a]
         r_akhir, o_akhir = peta[b - 1]
         if r_awal == r_akhir:
@@ -135,17 +145,23 @@ def _benar(v):
 
 
 # ----------------------------------------------------------------- render
-def render(jalur_template, konteks, jalur_keluar, foto=None, kepala_lampiran=None):
+def render(jalur_template, konteks, jalur_keluar, foto=None, kepala_lampiran=None,
+           pola=()):
     """Rakit `jalur_template` memakai `konteks`, simpan ke `jalur_keluar`.
 
     foto            = [(jalur_gambar, keterangan), ...] untuk template ber-{{@foto}}
     kepala_lampiran = [(label, nilai), ...] di bawah judul halaman lampiran foto
+    pola            = [(regex, pengganti), ...] penyesuaian kata di sekitar penanda,
+                      diterapkan sebelum penandanya diisi
 
     `jalur_keluar` boleh nama berkas, boleh objek serupa-berkas. Yang kedua
     dipakai cetakan loket, yang langsung dikirim ke peramban tanpa singgah di
     cakram karena memang tidak diarsipkan.
     """
     dok = Document(jalur_template)
+    if pola:
+        for p in _semua_paragraf(dok):
+            _ganti_pola(p, pola)
     _proses_wadah(dok, konteks, foto or [], kepala_lampiran or [])
     for bagian in dok.sections:
         for hf in (bagian.header, bagian.footer):

@@ -197,10 +197,11 @@ def simpan(k, f, berkas_id=None, pengguna_id=None):
                _n(satu("uraian_penguasaan_fisik")), _n(satu("uraian_selisih_luas"))))
     # keadaan tanah untuk tata naskah Hak Pakai Tanah Pemerintah, dan jalan/asal
     # tanah/dasar perolehan untuk HGB Badan Hukum, pertimbangan lapangan untuk
-    # Hak Pakai Badan Hukum; sama seperti rincian instansi, hanya ditulis bila
+    # Hak Pakai Badan Hukum, kawasan RTRW kedua; sama seperti rincian instansi, hanya ditulis bila
     # medannya ikut terkirim
     for kol in ("jenis_tanah", "keadaan_tanah", "jalan", "asal_tanah_uraian",
-                "dasar_perolehan", "pertimbangan_lapang", "alasan_selisih_luas"):
+                "dasar_perolehan", "pertimbangan_lapang", "alasan_selisih_luas",
+                "rtrw_2", "kesesuaian_2"):
         if kol in f:
             c.execute(f"UPDATE bidang_tanah SET {kol}=? WHERE berkas_id=?",
                       (_n(satu(kol)), berkas_id))

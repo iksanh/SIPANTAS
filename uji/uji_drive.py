@@ -709,7 +709,7 @@ class BapDrive(DasarDrive):
     def rakit(self):
         self.jalur, terbaca = [], []
 
-        def render(template, c, tujuan, foto=(), kepala_lampiran=()):
+        def render(template, c, tujuan, foto=(), kepala_lampiran=(), pola=()):
             for jalur_foto, _ in foto:
                 self.jalur.append(jalur_foto)
                 with open(jalur_foto, "rb") as fh:

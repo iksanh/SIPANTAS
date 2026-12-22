@@ -499,8 +499,8 @@ def bangun(k, berkas_id):
         "batas_barat": t.get("batas_barat", ""),
         "penggunaan_sekarang": t.get("penggunaan_sekarang", ""),
         "rencana_penggunaan": t.get("rencana_penggunaan", ""),
-        "rtrw": t.get("rtrw", ""),
-        "kesesuaian": (t.get("kesesuaian") or "").strip(),
+        "rtrw": teks_rtrw(t),
+        "kesesuaian": teks_kesesuaian(t),
         "tanggal_peta_analisis": util.tanggal_panjang(t.get("tanggal_peta_analisis")),
 
         # --- tanggal
@@ -841,6 +841,7 @@ def periksa(k, berkas_id):
               if not (t.get(n) or "").strip()]
     if kosong:
         m.append(("peringatan", "Batas belum lengkap: " + ", ".join(x.replace("_", " ") for x in kosong)))
+    m += _periksa_dua_kawasan(t)
     if t.get("luas_pbt") and t.get("luas_surat"):
         if int(t["luas_pbt"]) != int(t["luas_surat"]):
             ada = any("perbedaan luas" in (r["uraian"] or "").lower() or
@@ -1341,6 +1342,63 @@ def _luas_akta_pf(r, luas_pbt):
             hasil["hpbh_akta_pf_selisih"] = util.luas_teks(selisih)
             hasil["hpbh_akta_pf_selisih_angka"] = util.format_angka(selisih)
     return hasil
+
+
+# ---- bidang yang terletak di dua kawasan RTRW
+# Template menulis «tersebut {{kesesuaian}} dengan Peraturan Daerah …». Untuk dua
+# kesesuaian yang berbeda bunyinya «“…” dan “…” berdasarkan Peraturan Daerah …»,
+# dan kata «sesuai» yang mendahului penanda di sebagian Risalah tidak dicetak.
+# Diterapkan saat merakit (docxgen.render), jadi templatenya tidak perlu diubah.
+# Yang diganti hanya kelompok pertama polanya.
+POLA_DUA_KESESUAIAN = (
+    (re.compile(r"\{\{\s*kesesuaian\s*\}\}\s+(dengan)\s+Peraturan Daerah"), "berdasarkan"),
+    (re.compile(r"\b(sesuai\s+)\{\{\s*kesesuaian\s*\}\}"), ""),
+)
+
+
+def teks_rtrw(t):
+    """Kawasan RTRW; dua kawasan disambung «dan»."""
+    dua = (t.get("rtrw_2") or "").strip()
+    if not dua:
+        return t.get("rtrw", "")
+    return " dan ".join(x for x in ((t.get("rtrw") or "").strip(), dua) if x)
+
+
+def _dua_kesesuaian(t):
+    """(pertama, kedua) bila kedua kawasan kesesuaiannya berbeda, selain itu None."""
+    satu, dua = ((t.get(kol) or "").strip() for kol in ("kesesuaian", "kesesuaian_2"))
+    if (t.get("rtrw_2") or "").strip() and satu and dua and satu != dua:
+        return satu, dua
+    return None
+
+
+def teks_kesesuaian(t):
+    dua = _dua_kesesuaian(t)
+    if dua:
+        return " dan ".join(f"“{x}”" for x in dua)
+    return (t.get("kesesuaian") or "").strip()
+
+
+def pola_template(d):
+    """Penyesuaian kata di sekitar penanda untuk berkas ini (biasanya kosong)."""
+    return POLA_DUA_KESESUAIAN if _dua_kesesuaian(d.get("tanah") or {}) else ()
+
+
+def _periksa_dua_kawasan(t):
+    g = lambda kol: (t.get(kol) or "").strip()
+    if not g("rtrw_2") and not g("kesesuaian_2"):
+        return []
+    m = []
+    if not g("rtrw_2"):
+        m.append("Kawasan RTRW kedua belum diisi, jadi kesesuaian keduanya tidak dicetak.")
+    elif not g("kesesuaian_2"):
+        m.append("Kesesuaian kawasan kedua belum dipilih — yang dicetak hanya kesesuaian "
+                 "kawasan pertama.")
+    if not g("rtrw"):
+        m.append("Kawasan RTRW pertama belum diisi padahal yang kedua terisi.")
+    if not g("kesesuaian"):
+        m.append("Kesesuaian kawasan pertama belum dipilih padahal bidangnya di dua kawasan.")
+    return [("peringatan", x) for x in m]
 
 
 def _kecil_awal(s):

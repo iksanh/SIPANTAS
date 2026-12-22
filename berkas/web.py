@@ -1385,6 +1385,15 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
       t.get("kesesuaian") if t.get("kesesuaian") not in
       (None, "", "Sesuai", "Sesuai Bersyarat", "Tidak Sesuai") else "", baris=2,
       petunjuk="isi hanya bila kesesuaiannya terbagi per luasan")}
+<div class="grid g2" style="margin-top:.75rem">
+  {bidang("Kawasan RTRW kedua", "rtrw_2", t.get("rtrw_2"),
+          petunjuk="isi hanya bila bidangnya terletak di dua kawasan — dicetak "
+                   "«berada dalam … dan …»")}
+  {kotak("Kesesuaian kawasan kedua", "kesesuaian_2",
+         [("Sesuai", "Sesuai"), ("Sesuai Bersyarat", "Sesuai Bersyarat"),
+          ("Tidak Sesuai", "Tidak Sesuai")], t.get("kesesuaian_2"), "- pilih -",
+         petunjuk="bila berbeda dicetak «“Sesuai Bersyarat” dan “Sesuai” berdasarkan …»")}
+</div>
 {_isian_tanah_khusus(d, t)}
 </div></div>"""
 

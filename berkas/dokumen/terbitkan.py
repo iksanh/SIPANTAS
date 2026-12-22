@@ -140,7 +140,8 @@ def rakit(k, berkas_id, jenis, tujuan=None):
         if jenis == "bap":
             foto = _foto_bap(d, sementara)
             kepala = _kepala_lampiran(c, d)
-        docxgen.render(template, c, tujuan, foto=foto, kepala_lampiran=kepala)
+        docxgen.render(template, c, tujuan, foto=foto, kepala_lampiran=kepala,
+                       pola=konteks.pola_template(d))
     _kata_penyambung(k, jenis, tujuan)
     return tujuan, c, d
 
