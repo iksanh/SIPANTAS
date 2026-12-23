@@ -8,7 +8,7 @@ sini hanya urutan langkahnya.
 """
 import urllib.parse as up
 
-from flask import Blueprint, g, jsonify, redirect, request
+from flask import Blueprint, abort, g, jsonify, redirect, request
 
 from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, pbt, referensi, riwayat_teks,
                unggah, web)
@@ -67,14 +67,29 @@ def _halaman_satu(bid, terbit_hasil=None):
 @bp.get("/berkas/salin/daftar")
 def daftar_salin():
     """Pilihan berkas sumber untuk tombol "Salin dari…" di tiap kartu formulir.
-    Isinya lewat formulir.daftar, jadi saringan izinnya sama dengan halaman
-    daftar berkas. Isian kartunya sendiri dibaca app.js dari /berkas/<id>."""
-    baris, _ = formulir.daftar(g.k, g.pengguna)
+    Semua berkas boleh jadi contoh, juga milik petugas lain (lihat izin.py);
+    nama pemiliknya dicantumkan. Isian kartunya dibaca app.js dari
+    /berkas/salin/<id>."""
+    baris, _ = formulir.daftar(g.k, g.pengguna, semua=True)
     return jsonify([{"id": b["id"],
                      "label": f"{b['id']:04d} · {b['kode_hak'] or '-'} · "
                               f"{b['penerima'] or '(tanpa nama)'}"
-                              + (f" · {b['desa']}" if b["desa"] else "")}
+                              + (f" · {b['desa']}" if b["desa"] else "")
+                              + (f" · oleh {b['pemilik']}" if b["pemilik"] and
+                                 b["dibuat_oleh"] != g.pengguna["id"] else "")}
                     for b in baris])
+
+
+@bp.get("/berkas/salin/<int:bid>")
+def sumber_salin(bid):
+    """Isian satu berkas untuk disalin app.js: formulir baca-saja, tanpa foto,
+    riwayat cetak, dan koreksinya. Tidak memakai izin.pastikan_lihat karena
+    berkas siapa pun boleh jadi contoh; halaman /berkas/<id> tetap terjaga."""
+    d = konteks.muat(g.k, bid)
+    if not d:
+        abort(404)
+    d["foto"], d["_terbit"], d["_koreksi"] = [], [], []
+    return web.halaman_form(g.k, g.pengguna, d, referensi.semua(g.k), boleh_ubah=False)
 
 
 @bp.post("/berkas/aiw/urai")

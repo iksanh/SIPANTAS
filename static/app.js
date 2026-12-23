@@ -2387,8 +2387,7 @@
     }
 
     function ambilKartu(id, kunci) {
-      return fetch("/berkas/" + id, { credentials: "same-origin" }).then(function (r) {
-        if (r.status === 403) throw new Error("Anda tidak boleh melihat berkas itu.");
+      return fetch("/berkas/salin/" + id, { credentials: "same-origin" }).then(function (r) {
         if (!r.ok || r.redirected) throw new Error("Berkas " + id + " tidak ditemukan.");
         return r.text();
       }).then(function (html) {
@@ -2639,7 +2638,7 @@
       panel.innerHTML =
         '<label for="' + idList + '-isi">Salin isian kartu ini dari berkas</label>' +
         '<div class="salin-baris"><input id="' + idList + '-isi" list="' + idList + '"' +
-        ' autocomplete="off" placeholder="ketik nama pemohon atau nomor berkas…">' +
+        ' autocomplete="off" placeholder="ketik nama pemohon, nomor berkas, atau nama petugas…">' +
         '<datalist id="' + idList + '"></datalist>' +
         '<button type="button" class="btn utama kecil" data-salin-jalankan>Salin</button>' +
         '<button type="button" class="btn kecil" data-salin-tutup>Batal</button></div>' +

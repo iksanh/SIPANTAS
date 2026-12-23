@@ -751,16 +751,39 @@ class Rbac(Dasar):
         self.assertNotIn("data-cek-dok-cari", isi)
 
     # ----- salin isian kartu dari berkas lama
-    def test_daftar_sumber_salin_hanya_berkas_yang_boleh_dilihat(self):
+    def test_berkas_petugas_lain_bisa_jadi_sumber_salin(self):
+        """Semua berkas boleh jadi contoh, lengkap dengan data pihaknya, tetapi
+        hanya lewat jalur salin: membuka, mengubah, mencetaknya tetap ditolak."""
         satu = self.petugas("kappa")
         dua = self.petugas("lambda")
         milik_satu = self.buat_berkas(satu)
         milik_dua = self.buat_berkas(dua)
-        j = dua.get("/berkas/salin/daftar")
+        label = {x["id"]: x["label"] for x in dua.get("/berkas/salin/daftar").get_json()}
+        self.assertIn("oleh Kappa", label[milik_satu])
+        self.assertNotIn("oleh", label[milik_dua])
+
+        j = dua.get(f"/berkas/salin/{milik_satu}")
         self.assertEqual(j.status_code, 200)
-        ids = [x["id"] for x in j.get_json()]
-        self.assertIn(milik_dua, ids)
-        self.assertNotIn(milik_satu, ids, "berkas petugas lain tak boleh jadi sumber salin")
+        isi = j.get_data(as_text=True)
+        self.assertIn('data-salin-kartu="penerima"', isi)
+        self.assertIn("Uji Penerima", isi)
+        self.assertIn("baca-saja", isi)
+
+        self.assertEqual(dua.get(f"/berkas/{milik_satu}").status_code, 403)
+        self.assertNotIn(f'value="{milik_satu}"', dua.get("/berkas").get_data(as_text=True))
+        dua.post(f"/berkas/{milik_satu}", data={"status": "draf", "penerima_nama": "Dibajak"})
+        self.assertIn("Uji Penerima",
+                      satu.get(f"/berkas/{milik_satu}").get_data(as_text=True))
+
+    def test_sumber_salin_perlu_masuk_dan_berkasnya_ada(self):
+        c = self.petugas("omikron")
+        bid = self.buat_berkas(c)
+        self.assertEqual(c.get("/berkas/salin/999999").status_code, 404)
+        tamu = self.app.test_client()
+        for alamat in ("/berkas/salin/daftar", f"/berkas/salin/{bid}"):
+            j = tamu.get(alamat)
+            self.assertNotEqual(j.status_code, 200, alamat)
+            self.assertNotIn("Uji Penerima", j.get_data(as_text=True))
 
     def test_tombol_salin_tidak_ada_di_tampilan_baca_saja(self):
         c = self.petugas("mu")

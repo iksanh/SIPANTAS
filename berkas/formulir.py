@@ -15,14 +15,15 @@ _n = util.teks_atau_none
 _i = util.ke_int
 
 
-def daftar(k, pengguna):
+def daftar(k, pengguna, semua=False):
     """Berkas yang boleh dilihat pengguna ini, berikut angka ringkasannya.
 
     Admin mendapat semuanya. Petugas mendapat miliknya sendiri ditambah arsip
     impor yang tidak bertuan. Angka ringkasannya dihitung dari baris yang sama,
     supaya yang tertulis "61 berkas" memang 61 baris yang kelihatan.
+    semua=True melewati saringan itu; hanya untuk sumber salin (lihat izin.py).
     """
-    saring, parameter = izin.saringan_daftar(pengguna)
+    saring, parameter = ("", ()) if semua else izin.saringan_daftar(pengguna)
     baris = [dict(r) for r in k.execute(f"""
         SELECT b.id, b.status, b.jenis_kegiatan, b.jenis_hak_dimohon AS kode_hak,
                b.dibuat_oleh, u.nama AS pemilik,

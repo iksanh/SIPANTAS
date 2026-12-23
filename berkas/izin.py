@@ -14,6 +14,12 @@ itu dibiarkan terlihat semua orang supaya pekerjaan yang sedang berjalan
 tidak terputus, tetapi hanya admin yang boleh mengubahnya: tidak ada cara
 memastikan siapa yang berhak atas berkas yang pemiliknya tidak tercatat.
 
+Pengecualiannya tombol "Salin dari…" di formulir berkas: atas keputusan pemilik
+aplikasi (Desember 2026) isian SEMUA berkas, termasuk data pihaknya, boleh
+dibaca setiap pengguna yang sudah masuk untuk disalin sebagai contoh. Jalurnya
+hanya /berkas/salin/…; membuka, mengubah, dan mencetak berkas orang lain tetap
+ditolak aturan di bawah.
+
 Aturan di sini dipakai dua kali untuk tiap halaman — sekali oleh rute untuk
 menolak permintaan, sekali oleh web.py untuk menyembunyikan tombolnya.
 Menyembunyikan tombol saja tidak menjaga apa pun; penolakan di rute itulah
