@@ -215,6 +215,18 @@ class Unduh(Dasar):
         self.assertIn("Untuk memperoleh Hak Milik", teks)
         self.assertIn("dapat dipertimbangkan untuk diberikan Hak Pakai", teks)
 
+    def test_rekomendasi_tidak_diperiksa(self):
+        """Rekomendasi disunting di Excel, jadi tidak boleh menggagalkan unduhan."""
+        c = self.klien(masuk=True)
+        desa, pan = self.siapkan("Bebas")
+        lindung = "Kawasan Perlindungan Setempat"
+        a = self.berkas(c, "Pia", desa, pan, hak="HM", rtrw=lindung)
+        b = self.berkas(c, "Qori", desa, pan, hak="HM", rtrw=lindung, rekomendasi="HGB")
+        ws, teks = self.dok(self.unduh(c, [a, b]))
+        self.assertEqual([ws["R7"].value, ws["R8"].value], ["Hak Milik", "Hak Guna Bangunan"])
+        self.assertIn("diberikan Hak Atas Tanah sebagaimana tercantum dalam kolom 18 lampiran",
+                      teks)
+
     def test_tidak_menulis_apa_pun(self):
         c = self.klien(masuk=True)
         desa, pan = self.siapkan("Konsep")
@@ -234,15 +246,13 @@ class Unduh(Dasar):
         desa, pan = self.siapkan("Alfa")
         desa2, pan2 = self.siapkan("Beta")
         a = self.berkas(c, "Satu", desa, pan)
-        lindung = "Kawasan Perlindungan Setempat"
         for pesan, b in (
                 ("satu desa", self.berkas(c, "Dua", desa2, pan)),
                 ("Susunan panitia semua berkas", self.berkas(c, "Tiga", desa, pan2)),
                 ("Susunan panitia belum dipilih", self.berkas(c, "Empat", desa, None)),
                 ("harus sama", self.berkas(c, "Lima", desa, pan, hak="HM")),
                 ("hanya untuk Hak Milik atau Hak Pakai",
-                 self.berkas(c, "Enam", desa, pan, hak="HGB")),
-                ("bukan Hak Milik", self.berkas(c, "Tujuh", desa, pan, hak="HM", rtrw=lindung))):
+                 self.berkas(c, "Enam", desa, pan, hak="HGB"))):
             with self.subTest(pesan):
                 self.assertIn(pesan, self.galat(self.unduh(c, [a, b])))
         self.assertIn("dua berkas", self.galat(self.unduh(c, [a])))

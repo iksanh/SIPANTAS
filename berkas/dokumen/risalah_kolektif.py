@@ -8,8 +8,9 @@ yang mudah diatur di Excel. Nomor kolom lampiran dirujuk naskah risalah, jadi
 urutan KOLOM tidak boleh berubah tanpa menyesuaikan naskahnya.
 
 Sengaja KONSEP: tidak ada yang ditulis ke basis data atau diarsipkan. Syaratnya:
-minimal dua berkas di satu desa, jenis hak dan rekomendasi haknya sama (Hak
-Milik atau Hak Pakai), dan susunan panitianya sama.
+minimal dua berkas di satu desa, jenis hak yang dimohon sama (Hak Milik atau Hak
+Pakai), dan susunan panitianya sama. Rekomendasi haknya sengaja TIDAK diperiksa:
+petugas menyuntingnya langsung di lampiran Excel (kolom 18).
 """
 import io
 import re
@@ -105,8 +106,7 @@ def periksa(k, ids):
     tanya = ",".join("?" * len(ids))
     baris = [dict(r) for r in k.execute(f"""
         SELECT b.id, b.jenis_hak_dimohon AS hak,
-               COALESCE(NULLIF(b.jenis_hak_rekomendasi,''), b.jenis_hak_dimohon) AS rekomendasi,
-               t.desa_id, d.nama AS desa, t.rtrw, t.rtrw_2, p.panitia_id
+               t.desa_id, d.nama AS desa, p.panitia_id
         FROM berkas b
         LEFT JOIN bidang_tanah t ON t.berkas_id=b.id
         LEFT JOIN ref_desa d ON d.id=t.desa_id
@@ -118,14 +118,12 @@ def periksa(k, ids):
                          for b in baris if pilih(b))
 
     galat = []
-    lain = sebut(lambda b: b["hak"] not in HAK or b["rekomendasi"] not in HAK,
-                 lambda b: b["hak"] if b["hak"] not in HAK else b["rekomendasi"])
+    lain = sebut(lambda b: b["hak"] not in HAK, lambda b: b["hak"])
     if lain:
         galat.append(f"Risalah kolektif hanya untuk Hak Milik atau Hak Pakai: berkas {lain}.")
-    elif len({(b["hak"], b["rekomendasi"]) for b in baris}) > 1:
-        galat.append("Jenis hak dan rekomendasinya harus sama: " + sebut(
-            lambda b: True, lambda b: b["hak"] if b["hak"] == b["rekomendasi"]
-            else f"{b['hak']}, rekomendasi {b['rekomendasi']}") + ".")
+    elif len({b["hak"] for b in baris}) > 1:
+        galat.append("Jenis hak yang dimohon harus sama: " +
+                     sebut(lambda b: True, lambda b: b["hak"]) + ".")
     tanpa_desa = sebut(lambda b: not b["desa_id"])
     if tanpa_desa:
         galat.append(f"Letak tanah belum diisi: berkas {tanpa_desa}.")
@@ -137,22 +135,20 @@ def periksa(k, ids):
         galat.append(f"Susunan panitia belum dipilih: berkas {tanpa_panitia}.")
     if len({b["panitia_id"] for b in baris if b["panitia_id"]}) > 1:
         galat.append("Susunan panitia semua berkas harus sama.")
-    # Naskahnya sendiri menyatakan kawasan lindung hanya untuk hak berjangka waktu
-    lindung = sebut(lambda b: b["rekomendasi"] == "HM" and
-                    kawasan_lindung(f"{b['rtrw'] or ''} {b['rtrw_2'] or ''}"))
-    if lindung:
-        galat.append("Bidang di kawasan lindung hanya dapat direkomendasikan hak berjangka "
-                     f"waktu, bukan Hak Milik: berkas {lindung}.")
     return galat
 
 
 # ---------------------------------------------------------------- konteks
-def _baris(c, d):
+def _kode_rekomendasi(d):
+    return d.get("jenis_hak_rekomendasi") or d["jenis_hak_dimohon"]
+
+
+def _baris(c, d, nama_hak):
     t = d["tanah"]
     penggunaan = c.get("penggunaan_sekarang") or ""
     riwayat = c.get("riwayat") or []
-    kode = d.get("jenis_hak_rekomendasi") or d["jenis_hak_dimohon"]
-    rekomendasi = HAK.get(kode, "")
+    kode = _kode_rekomendasi(d)
+    rekomendasi = nama_hak.get(kode, kode)
     batas = [f"{arah}: {c['batas_' + arah.lower()]}"
              for arah in ("Utara", "Timur", "Selatan", "Barat") if c.get("batas_" + arah.lower())]
     if kode == "HP" and c.get("jangka_tahun"):
@@ -217,7 +213,12 @@ def konteks_dari(k, ids, isian):
     """Konteks template untuk berkas `ids` (sudah lolos periksa), urut nomor berkas."""
     semua = [konteks.bangun(k, bid) for bid in sorted(ids)]
     c, d = semua[0]
-    bidang = [_baris(*x) for x in semua]
+    nama_hak = {r["kode"]: r["nama"] for r in k.execute("SELECT kode, nama FROM ref_jenis_hak")}
+    bidang = [_baris(*x, nama_hak) for x in semua]
+    kode = sorted({_kode_rekomendasi(y) for _, y in semua})
+    # rekomendasi yang berbeda-beda: naskahnya merujuk lampiran saja
+    rekomendasi = (nama_hak.get(kode[0], kode[0]) if len(kode) == 1 else
+                   "Hak Atas Tanah sebagaimana tercantum dalam kolom 18 lampiran risalah ini")
     tanggal = (isian.get("tanggal_risalah") or "").strip()
     if not tanggal:
         ada = {str(y["risalah"].get("tanggal") or "") for _, y in semua}
@@ -236,7 +237,7 @@ def konteks_dari(k, ids, isian):
         "nama_pertama": c.get("nama_penerima") or "",
         "jumlah_bidang": len(bidang),
         "nama_hak": HAK[d["jenis_hak_dimohon"]],
-        "nama_hak_rekomendasi": HAK[d.get("jenis_hak_rekomendasi") or d["jenis_hak_dimohon"]],
+        "nama_hak_rekomendasi": rekomendasi,
         "jenis_desa": c.get("jenis_desa") or "Desa",
         "nama_desa": c.get("nama_desa") or "",
         "kecamatan": c.get("kecamatan") or "",
