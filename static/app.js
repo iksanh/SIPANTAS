@@ -196,6 +196,274 @@
     wadah.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
+  /* Laju gulir halaman saat menyeret di dekat tepi layar (0 = diam). */
+  function lajuGulir(y) {
+    var tepiAtas = 90, tepiBawah = window.innerHeight - 70;
+    /* Di tab Dokumen bilah "Cocokkan" lengket jauh ke bawah: mulai dari sana. */
+    var bilah = document.querySelector(".panel.aktif [data-cek-dok]");
+    if (bilah) tepiAtas = Math.max(tepiAtas, Math.min(
+      bilah.getBoundingClientRect().bottom + 30, window.innerHeight * 0.6));
+    if (y < tepiAtas) return -Math.min(18, (tepiAtas - y) / 4);
+    if (y > tepiBawah) return Math.min(18, (y - tepiBawah) / 4);
+    return 0;
+  }
+
+  /* Memindah ISI dokumen antara slot Dokumen baku dan baris Dokumen tambahan.
+     Yang berpindah uraian dan keasliannya; slotnya tetap di tempat. Tujuan yang
+     sudah terisi bertukar isi, jadi tidak ada yang tertimpa. Slot rinci (Akta
+     Ikrar Wakaf dan sejenisnya) hanya menerima, dan hanya saat masih kosong:
+     nomor, tanggal, dan pejabatnya tidak punya tempat di baris tambahan.
+     Semuanya baru tersimpan waktu Simpan. `asal` dan `tujuan` = elemen slot,
+     baris, atau (tujuan saja) wadah barisnya. */
+  var pindahDokumen = (function () {
+    var bayang = null, sorot = null, sisip = null;
+
+    function wadahBaris() { return document.querySelector('[data-dinamis="dokumen"]'); }
+    function semuaSlot() { return [].slice.call(document.querySelectorAll(".panel [data-slot-baku]")); }
+    function slot(el) { return el.hasAttribute("data-slot-baku"); }
+    function medan(el) {
+      var k = el.dataset.slotBaku;
+      return slot(el)
+        ? { uraian: el.querySelector('[name="baku_' + k + '"]'),
+            asli: el.querySelector('[name="baku_asli_' + k + '"]') }
+        : { uraian: el.querySelector('[name="dokumen_uraian"]'),
+            asli: el.querySelector('[name="dokumen_keaslian"]') };
+    }
+    function kosong(el) {
+      return ![].some.call(el.querySelectorAll("textarea,input:not([type=hidden])"),
+        function (x) { return x.value.trim() !== ""; });
+    }
+    function rinci(el) { return el.classList.contains("rincian"); }
+    function label(el) {
+      return slot(el) ? el.querySelector("label").textContent.trim() : "Dokumen tambahan & alas hak";
+    }
+    function bolehKe(asal, tujuan) {
+      if (!tujuan || tujuan === asal || kosong(asal) || (slot(asal) && rinci(asal))) return false;
+      if (tujuan === wadahBaris()) return slot(asal);
+      return slot(tujuan) && (!rinci(tujuan) || kosong(tujuan));
+    }
+    function baca(el) { var m = medan(el); return { uraian: m.uraian.value, asli: m.asli.value }; }
+    function tulis(el, isi) {
+      var m = medan(el);
+      if (![].some.call(m.asli.options, function (o) { return o.value === isi.asli; }))
+        m.asli.add(new Option(isi.asli, isi.asli));
+      m.uraian.value = isi.uraian;
+      m.asli.value = isi.asli;
+      m.uraian.dispatchEvent(new Event("input", { bubbles: true }));
+      m.asli.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    function kedip(el) {
+      el.classList.remove("dipindah");
+      void el.offsetWidth;
+      el.classList.add("dipindah");
+    }
+
+    /* Kembalikan elemen tempat isinya sekarang berada, atau null bila ditolak. */
+    function pindah(asal, tujuan, sebelum) {
+      if (!bolehKe(asal, tujuan)) return null;
+      var w = wadahBaris(), isi = baca(asal), jadi = tujuan;
+      if (tujuan === w) {
+        var contoh = w.querySelector("template");
+        jadi = document.importNode(contoh.content, true).querySelector(".baris");
+        w.insertBefore(jadi, sebelum && sebelum.parentNode === w ? sebelum : null);
+        tulis(jadi, isi);
+        tulis(asal, { uraian: "", asli: "" });
+        urutanBerubah(w);
+      } else {
+        var lama = baca(tujuan), tukar = !kosong(tujuan);
+        tulis(tujuan, isi);
+        if (tukar || slot(asal)) {
+          tulis(asal, tukar ? lama : { uraian: "", asli: "" });
+          /* Dokumen dari slot baku bukan alas hak walau menempati barisnya. */
+          var kat = asal.querySelector('[name="dokumen_kategori"]');
+          if (kat) kat.value = "tambahan";
+          if (tukar) kedip(asal);
+        } else {
+          asal.remove();
+          urutanBerubah(w);
+        }
+      }
+      kedip(jadi);
+      /* Saringan "Cocokkan dengan dokumen fisik" dihitung ulang bila terpakai. */
+      var cari = document.querySelector("[data-cek-dok-cari]");
+      if (cari && cari.value) cari.dispatchEvent(new Event("input", { bubbles: true }));
+      return jadi;
+    }
+
+    function bersih() {
+      if (sorot) sorot.classList.remove("tujuan-seret");
+      if (sisip) sisip.classList.remove("sisip-sebelum");
+      if (bayang) bayang.remove();
+      sorot = sisip = bayang = null;
+    }
+    /* Elemen teratas di bawah kursor yang menentukan, jadi slot yang tertutup
+       bilah lengket di atas halaman tidak ikut jadi tujuan. */
+    function cariTujuan(asal, x, y) {
+      var el = document.elementsFromPoint(x, y).filter(function (n) { return !asal.contains(n); })[0];
+      if (!el) return null;
+      var s = el.closest("[data-slot-baku]");
+      if (!s && el.closest('[data-salin-kartu="dokumen"]')) s = wadahBaris();
+      return bolehKe(asal, s) ? s : null;
+    }
+    function gerak(asal, x, y) {
+      var t = cariTujuan(asal, x, y);
+      if (sorot && sorot !== t) sorot.classList.remove("tujuan-seret");
+      if (sisip) { sisip.classList.remove("sisip-sebelum"); sisip = null; }
+      sorot = t;
+      if (t) t.classList.add("tujuan-seret");
+      if (t && !slot(t)) {
+        sisip = [].filter.call(t.querySelectorAll(".baris"), function (b) {
+          var r = b.getBoundingClientRect();
+          return y < r.top + r.height / 2;
+        })[0] || null;
+        if (sisip) sisip.classList.add("sisip-sebelum");
+      }
+      if (!t && !slot(asal)) { if (bayang) { bayang.remove(); bayang = null; } return; }
+      if (!bayang) {
+        bayang = document.createElement("div");
+        bayang.className = "bayang-seret";
+        document.body.appendChild(bayang);
+      }
+      var teks = baca(asal).uraian.trim();
+      bayang.textContent = (t ? (slot(t) && !kosong(t) ? "Tukar dengan " : "Pindah ke ") + label(t)
+        : teks.length > 60 ? teks.slice(0, 60) + "…" : teks);
+      bayang.style.left = Math.max(8, Math.min(x + 14, window.innerWidth - bayang.offsetWidth - 8)) + "px";
+      bayang.style.top = (y + 16) + "px";
+    }
+    /* Akhiri seretan; kembalikan tujuannya (null = tidak di atas tujuan). */
+    function lepas() { var t = sorot; bersih(); return t; }
+
+    /* ---- menyeret dari slot Dokumen baku ---- */
+    function pasangSeretSlot(kartu) {
+      var a = null;
+      function gulir() {
+        if (!a) return;
+        var v = a.mulai ? lajuGulir(a.y) : 0;
+        if (v) { window.scrollBy(0, v); gerak(a.el, a.x, a.y); }
+        a.raf = requestAnimationFrame(gulir);
+      }
+      kartu.addEventListener("pointerdown", function (ev) {
+        var p = ev.target.closest(".baku-kepala .pegang");
+        if (!p || a || p.disabled || (ev.pointerType === "mouse" && ev.button !== 0)) return;
+        var el = p.closest("[data-slot-baku]");
+        if (!el || kosong(el)) return;
+        ev.preventDefault();
+        try { p.setPointerCapture(ev.pointerId); } catch (e) {}
+        a = { el: el, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY,
+              x: ev.clientX, y: ev.clientY, mulai: false };
+        a.raf = requestAnimationFrame(gulir);
+      });
+      document.addEventListener("pointermove", function (ev) {
+        if (!a || ev.pointerId !== a.id) return;
+        a.x = ev.clientX;
+        a.y = ev.clientY;
+        if (!a.mulai) {
+          if (Math.abs(a.x - a.x0) + Math.abs(a.y - a.y0) < 5) return;
+          a.mulai = true;
+          a.el.classList.add("diangkat");
+          document.body.classList.add("menyeret-dokumen");
+        }
+        gerak(a.el, a.x, a.y);
+      });
+      function selesai(ev) {
+        if (!a || ev.pointerId !== a.id) return;
+        var s = a, sebelum = sisip;
+        a = null;
+        cancelAnimationFrame(s.raf);
+        s.el.classList.remove("diangkat");
+        document.body.classList.remove("menyeret-dokumen");
+        var t = lepas();
+        if (t && s.mulai && ev.type === "pointerup") pindah(s.el, t, sebelum);
+      }
+      document.addEventListener("pointerup", selesai);
+      document.addEventListener("pointercancel", selesai);
+    }
+
+    /* ---- tombol ⇄: menu tujuan ---- */
+    var menu = null, pemicu = null;
+    function tutup(fokus) {
+      if (!menu) return;
+      menu.remove();
+      menu = null;
+      pemicu.setAttribute("aria-expanded", "false");
+      if (fokus) pemicu.focus();
+    }
+    /* Menempel pada tombolnya, juga selagi halaman masih bergulir. */
+    function letak() {
+      var r = pemicu.getBoundingClientRect();
+      menu.style.left = Math.max(8, Math.min(r.right - menu.offsetWidth,
+        window.innerWidth - menu.offsetWidth - 8)) + "px";
+      menu.style.top = Math.max(8, Math.min(r.bottom + 4,
+        window.innerHeight - menu.offsetHeight - 8)) + "px";
+    }
+    function buka(tombol) {
+      var asal = tombol.closest("[data-slot-baku],.baris"), w = wadahBaris();
+      pemicu = tombol;
+      menu = document.createElement("div");
+      menu.className = "pindah-menu";
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", "Pindahkan ke");
+      var judul = document.createElement("p");
+      judul.className = "petunjuk";
+      judul.textContent = kosong(asal) ? "Uraiannya masih kosong, belum ada yang dipindahkan."
+                                       : "Pindahkan ke…";
+      menu.appendChild(judul);
+      if (!kosong(asal)) (slot(asal) ? [w] : []).concat(semuaSlot()).forEach(function (t) {
+        if (t === asal) return;
+        var b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("role", "menuitem");
+        b.disabled = !bolehKe(asal, t);
+        b.textContent = label(t) + (t === w || kosong(t) ? ""
+          : b.disabled ? " (sudah terisi)" : " (terisi, bertukar)");
+        b.addEventListener("click", function () {
+          tutup(false);
+          var jadi = pindah(asal, t);
+          if (!jadi) return;
+          jadi.scrollIntoView({ block: "center", behavior: "smooth" });
+          medan(jadi).uraian.focus({ preventScroll: true });
+        });
+        menu.appendChild(b);
+      });
+      document.body.appendChild(menu);
+      letak();
+      tombol.setAttribute("aria-expanded", "true");
+      var satu = menu.querySelector("button:not(:disabled)");
+      if (satu) satu.focus();
+    }
+
+    function pasang() {
+      var kartu = document.querySelector('.panel [data-salin-kartu="baku"]');
+      if (!kartu || !wadahBaris()) return;
+      pasangSeretSlot(kartu);
+      document.addEventListener("click", function (ev) {
+        var t = ev.target.closest("[data-pindah-dokumen]");
+        if (t) {
+          ev.preventDefault();
+          var sama = menu && pemicu === t;
+          tutup(false);
+          if (!sama) buka(t);
+        } else if (menu && !menu.contains(ev.target)) tutup(false);
+      });
+      document.addEventListener("keydown", function (ev) {
+        if (!menu) return;
+        if (ev.key === "Escape") { ev.preventDefault(); tutup(true); return; }
+        if (ev.key === "Tab") { tutup(true); return; }
+        if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+        var b = [].slice.call(menu.querySelectorAll("button:not(:disabled)"));
+        if (!b.length) return;
+        ev.preventDefault();
+        var i = b.indexOf(document.activeElement) + (ev.key === "ArrowDown" ? 1 : -1);
+        b[(i + b.length) % b.length].focus();
+      });
+      window.addEventListener("scroll", function (ev) {
+        if (menu && ev.target !== menu) letak();
+      }, true);
+    }
+
+    return { gerak: gerak, lepas: lepas, pindah: pindah, pasang: pasang };
+  })();
+
   /* Seret-lepas lewat pegangan ⠿ di tiap baris. Memakai Pointer Events, jadi
      tetikus, layar sentuh, dan pena sama-sama jalan. Baris ikut kursor dan
      tetangganya menyingkir saat itu juga; urutan tersimpan waktu Simpan,
@@ -203,6 +471,8 @@
      ↑ / ↓ dari papan ketik. */
   function pasangSeret(wadah) {
     var aktif = null;
+    /* Baris Dokumen tambahan boleh dilepas di slot Dokumen baku. */
+    var luar = wadah.dataset.dinamis === "dokumen" ? pindahDokumen : null;
 
     function perbarui() {
       var a = aktif, b = a.baris;
@@ -219,6 +489,8 @@
         var sebelum = b.offsetTop;
         denganAnimasi(wadah, b, tukar);
         a.y0 += b.offsetTop - sebelum;
+        /* Memindah simpul DOM melepas tangkapan pointer; tangkap lagi. */
+        try { a.pegang.setPointerCapture(a.id); } catch (e) {}
         a.berubah = true;
         return perbarui();
       }
@@ -233,10 +505,12 @@
     /* Kursor di dekat tepi layar: halaman ikut menggulir pelan-pelan. */
     function gulir() {
       if (!aktif) return;
-      var y = aktif.y, tepiAtas = 90, tepiBawah = window.innerHeight - 70, v = 0;
-      if (y < tepiAtas) v = -Math.min(18, (tepiAtas - y) / 4);
-      else if (y > tepiBawah) v = Math.min(18, (y - tepiBawah) / 4);
-      if (v && aktif.mulai) { window.scrollBy(0, v); perbarui(); }
+      var v = lajuGulir(aktif.y);
+      if (v && aktif.mulai) {
+        window.scrollBy(0, v);
+        perbarui();
+        if (luar) luar.gerak(aktif.baris, aktif.x, aktif.y);
+      }
       aktif.raf = requestAnimationFrame(gulir);
     }
 
@@ -249,13 +523,16 @@
       try { p.setPointerCapture(ev.pointerId); } catch (e) {}
       baris.classList.remove("mendarat");
       baris.style.transform = "";
-      aktif = { baris: baris, pegang: p, id: ev.pointerId, y: ev.clientY,
+      aktif = { baris: baris, pegang: p, id: ev.pointerId, x: ev.clientX, y: ev.clientY,
+                berikut: baris.nextSibling,
                 y0: ev.clientY + window.scrollY, mulai: false, berubah: false };
       aktif.raf = requestAnimationFrame(gulir);
     });
 
-    wadah.addEventListener("pointermove", function (ev) {
+    /* Di document: kursor boleh keluar dari daftar ini (ke kartu lain). */
+    document.addEventListener("pointermove", function (ev) {
       if (!aktif || ev.pointerId !== aktif.id) return;
+      aktif.x = ev.clientX;
       aktif.y = ev.clientY;
       if (!aktif.mulai) {
         if (Math.abs(ev.clientY + window.scrollY - aktif.y0) < 4) return;
@@ -264,6 +541,7 @@
         wadah.classList.add("menyeret");
       }
       perbarui();
+      if (luar) luar.gerak(aktif.baris, aktif.x, aktif.y);
     });
 
     function selesai(ev) {
@@ -275,10 +553,17 @@
       a.baris.classList.remove("diseret");
       a.baris.classList.add("mendarat");
       a.baris.style.transform = "";
+      var tujuan = luar && luar.lepas();
+      if (tujuan && a.mulai && ev.type === "pointerup") {
+        /* Ke kartu lain: urutan yang sempat berubah di jalan dikembalikan. */
+        if (a.berubah) { wadah.insertBefore(a.baris, a.berikut); nomori(wadah); }
+        luar.pindah(a.baris, tujuan);
+        return;
+      }
       if (a.berubah) urutanBerubah(wadah);
     }
-    wadah.addEventListener("pointerup", selesai);
-    wadah.addEventListener("pointercancel", selesai);
+    document.addEventListener("pointerup", selesai);
+    document.addEventListener("pointercancel", selesai);
 
     wadah.addEventListener("keydown", function (ev) {
       var p = ev.target.closest && ev.target.closest(".pegang");
@@ -3685,6 +3970,7 @@
     pasangTab();
     pasangLangkah();
     pasangBarisDinamis();
+    pindahDokumen.pasang();
     pasangWilayah();
     pasangLuas();
     pasangSaring();

@@ -417,6 +417,54 @@ class Berkas(Dasar):
         self.assertIn('data-salin-kartu="baku" data-salin-pilih="slot"', isi)
         self.assertEqual(isi.count("data-salin-pilih"), 2)
 
+    def _berkas_dokumen(self, c, hak):
+        j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
+                                         "jenis_hak_dimohon": hak,
+                                         "penerima_nama": "Contoh Pindah"})
+        return j.headers["Location"].split("/berkas/")[1].split("?")[0]
+
+    def test_dokumen_baku_dan_tambahan_bisa_saling_dipindah(self):
+        """Tiap slot surat baku bisa jadi tujuan; pegangan dan tombol ⇄ hanya di
+        slot biasa, karena slot rinci (akta_ikrar) hanya boleh menerima."""
+        c = self.klien(masuk=True)
+        isi = c.get(f"/berkas/{self._berkas_dokumen(c, 'WAKAF')}").get_data(as_text=True)
+        kartu = isi[isi.index('data-salin-kartu="baku"'):isi.index('data-salin-kartu="dokumen"')]
+        slot = db.dokumen_baku("WAKAF")
+        rinci = [x for x in slot if x[0] in db.RINCIAN_BAKU]
+        self.assertTrue(rinci)
+        # Dua kalimat telaah bukan dokumen, jadi tidak ditandai.
+        self.assertEqual(re.findall(r'data-slot-baku="([^"]+)"', kartu), [x[0] for x in slot])
+        self.assertEqual(kartu.count("data-pindah-dokumen"), len(slot) - len(rinci))
+        self.assertEqual(kartu.count('class="pegang"'), len(slot) - len(rinci))
+        # Baris Dokumen tambahan, termasuk contoh baris barunya, punya tombolnya.
+        dok = isi[isi.index('data-dinamis="dokumen"'):isi.index('data-tambah="dokumen"')]
+        self.assertEqual(dok.count("data-pindah-dokumen"), dok.count('class="baris"'))
+        self.assertGreater(dok.count("data-pindah-dokumen"), 0)
+        # Baris dinamis lain (riwayat, pendapat) tidak ikut.
+        self.assertEqual(isi.count("data-pindah-dokumen"),
+                         kartu.count("data-pindah-dokumen") + dok.count("data-pindah-dokumen"))
+
+    def test_hasil_pindah_dokumen_tersimpan_di_tempat_barunya(self):
+        """Isian sesudah ditukar: yang tadinya tambahan masuk slot, dan sebaliknya."""
+        c = self.klien(masuk=True)
+        bid = self._berkas_dokumen(c, "HM")
+        slot = db.dokumen_baku("HM")[0][0]
+        c.post(f"/berkas/{bid}", data={
+            "status": "draf", "jenis_kegiatan": "baru", "jenis_hak_dimohon": "HM",
+            "penerima_nama": "Contoh Pindah",
+            "baku_" + slot: "Bekas tambahan", "baku_asli_" + slot: "Fotokopi",
+            "dokumen_uraian": "Bekas slot", "dokumen_keaslian": "Salinan",
+            "dokumen_kategori": "tambahan"})
+        k = db.sambung()
+        try:
+            r = [tuple(x) for x in k.execute(
+                "SELECT kategori, uraian, keaslian FROM dokumen_pendukung "
+                "WHERE berkas_id=? ORDER BY urut", (bid,)).fetchall()]
+        finally:
+            k.close()
+        self.assertEqual(r, [(slot, "Bekas tambahan", "Fotokopi"),
+                             ("tambahan", "Bekas slot", "Salinan")])
+
     def test_tab_dokumen_punya_kotak_cocokkan_dokumen_fisik(self):
         """Satu kotak cari di tab Dokumen menyaring kartu Dokumen baku dan
         Dokumen tambahan & alas hak sekaligus (app.js pasangCekDokumen), dan

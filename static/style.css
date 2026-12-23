@@ -417,6 +417,36 @@ tr.tak-ada td{text-align:center;color:var(--tinta3);padding:2rem 1rem}
 .baris .alat{display:flex;flex-direction:column;gap:.25rem}
 .baris .alat .btn{padding:.25rem;width:1.85rem;height:1.6rem}
 
+/* Memindah isi antara Dokumen baku dan Dokumen tambahan (app.js pindahDokumen).
+   Pegangan dan tombolnya hanya tampil di slot yang terisi. */
+.baku-kepala .pegang{display:grid;place-items:center;flex:none;width:1.6rem;height:1.9rem;padding:0;
+  border:0;border-radius:var(--r-s);background:none;color:var(--tinta3);cursor:grab;touch-action:none}
+.baku-kepala .pegang:hover{background:var(--papan3);color:var(--aksen)}
+.baku-kepala .pegang .ikon{width:1.15rem;height:1.15rem;stroke-width:2.6}
+[data-slot-baku]:not(.rincian) .baku-kepala label{margin-right:auto}
+.baku-kepala [data-pindah-dokumen]{flex:none;padding:.25rem;width:1.85rem;height:1.6rem}
+.baku:not(:has(textarea:not(:placeholder-shown))) :is(.pegang,[data-pindah-dokumen]){visibility:hidden}
+fieldset:disabled :is(.baku-kepala .pegang,[data-pindah-dokumen]){visibility:hidden}
+.baku.diangkat{opacity:.5}
+.baku.dipindah{animation:sorot 1.2s ease-out}
+.tujuan-seret{outline:2px dashed var(--aksen);outline-offset:3px;border-radius:var(--r);
+  background:var(--aksen-lembut)}
+.baris-dinamis.tujuan-seret{min-height:3rem}
+.baris.sisip-sebelum{box-shadow:0 -3px 0 var(--aksen)}
+.menyeret-dokumen,.menyeret-dokumen *{cursor:grabbing!important;user-select:none}
+.bayang-seret{position:fixed;z-index:80;max-width:min(24rem,80vw);padding:.35rem .65rem;
+  pointer-events:none;font-size:.82rem;border:1px solid var(--aksen-garis);border-radius:var(--r);
+  background:var(--papan);color:var(--tinta);box-shadow:var(--bayang3)}
+.pindah-menu{position:fixed;z-index:70;width:min(23rem,calc(100vw - 1rem));max-height:60vh;overflow:auto;
+  padding:.3rem;background:var(--papan);border:1px solid var(--garis2);border-radius:var(--r-l);
+  box-shadow:var(--bayang3)}
+.pindah-menu .petunjuk{margin:.3rem .55rem}
+.pindah-menu button{display:block;width:100%;padding:.45rem .55rem;border:0;border-radius:var(--r-s);
+  background:none;color:var(--tinta);font:inherit;font-size:.86rem;text-align:left;cursor:pointer}
+.pindah-menu button:is(:hover,:focus-visible):not(:disabled){outline:none;background:var(--aksen-lembut);
+  color:var(--aksen)}
+.pindah-menu button:disabled{color:var(--tinta3);cursor:default}
+
 /* foto lapangan */
 .foto-baris{display:grid;grid-template-columns:9rem 1fr;gap:.75rem;align-items:center}
 .foto-baris img{display:block;width:9rem;height:6.75rem;object-fit:cover;

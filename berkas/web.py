@@ -783,14 +783,14 @@ def halaman_daftar(k, pengguna, baris, ringkasan, pesan=None, tersaring=None, sa
 
 
 # --------------------------------------------------------------- form berkas
-def _baris_dinamis(nama, indeks, isi_html):
+def _baris_dinamis(nama, indeks, isi_html, alat=""):
     return f"""<div class="baris">
   <div class="no"><button type="button" class="pegang" aria-label="Pindahkan baris {indeks}"
     title="Seret untuk memindah — atau fokuskan lalu tekan ↑ / ↓">{ikon("pegang")}</button>
     <span class="nomor">{indeks}</span></div>
   <div class="isi">{isi_html}</div>
   <div class="alat">
-    <button type="button" class="btn kecil bahaya" data-aksi="hapus" title="Hapus">×</button>
+    <button type="button" class="btn kecil bahaya" data-aksi="hapus" title="Hapus">×</button>{alat}
   </div></div>"""
 
 
@@ -803,6 +803,13 @@ def _isi_riwayat(r=None):
 
 
 KATEGORI_BEBAS = [("tambahan", "Dokumen tambahan"), ("alas_hak", "Bukti alas hak")]
+
+
+# Jalan lain selain menyeret untuk memindah isi antara Dokumen baku dan Dokumen
+# tambahan (app.js pasangPindahDokumen): papan ketik, HP, dan tujuan yang jauh.
+TOMBOL_PINDAH = ('<button type="button" class="btn kecil" data-pindah-dokumen '
+                 'title="Pindahkan ke…" aria-label="Pindahkan dokumen ini ke…" '
+                 'aria-haspopup="menu">⇄</button>')
 
 
 def _isi_dokumen(d=None):
@@ -822,7 +829,10 @@ KEASLIAN = [("", "Asli (bawaan)"), ("Asli", "Asli"), ("Fotokopi", "Fotokopi"),
 def _isian_baku(d, otomatis):
     """Surat baku + dua kalimat telaah: masing-masing satu isian tetap, bukan baris
     yang bisa ditambah-kurang. Slot khusus jenis hak (mis. Akta Ikrar Wakaf) hanya
-    muncul pada berkas jenis hak itu."""
+    muncul pada berkas jenis hak itu.
+
+    data-slot-baku menandai slot yang isinya bisa dipindah atau ditukar dengan
+    dokumen lain (app.js pasangPindahDokumen); kalimat telaah tidak ditandai."""
     punya = {}
     for x in d["dokumen"]:
         punya.setdefault(x["kategori"] or "", x)
@@ -834,8 +844,10 @@ def _isian_baku(d, otomatis):
             blok.append(_isian_rincian(kategori, label, x, ket))
             continue
         blok.append(
-            f'<div class="baku"><div class="baku-kepala">'
+            f'<div class="baku" data-slot-baku="{kategori}"><div class="baku-kepala">'
             f'<label for="f_baku_{kategori}">{e(label)}</label>'
+            f'<button type="button" class="pegang" tabindex="-1" aria-hidden="true" '
+            f'title="Seret isinya ke slot lain atau ke Dokumen tambahan">{ikon("pegang")}</button>{TOMBOL_PINDAH}'
             f'{pilih("baku_asli_" + kategori, KEASLIAN, x.get("keaslian"))}</div>'
             f'<textarea id="f_baku_{kategori}" name="baku_{kategori}" rows="2" '
             f'placeholder="Kosongkan bila surat ini tidak ada">{e(x.get("uraian"))}</textarea>'
@@ -895,7 +907,7 @@ def _isian_rincian(kategori, label, x, ket):
     catatan = ('<div class="petunjuk">Sebagian isian diambil dari uraian lama — '
                'periksa, lengkapi, lalu Simpan.</div>') if tebak else ""
     return (
-        f'<div class="baku rincian" data-rincian-baku="{kategori}">'
+        f'<div class="baku rincian" data-rincian-baku="{kategori}" data-slot-baku="{kategori}">'
         f'<div class="baku-kepala"><label>{e(label)}</label>'
         f'{pilih("baku_asli_" + kategori, KEASLIAN, x.get("keaslian"))}</div>'
         f'<div class="rincian-isi">{"".join(unsur)}</div>{tombol}{catatan}'
@@ -1472,14 +1484,15 @@ sendiri. Baris terakhir otomatis berakhir dengan titik.</div>
     unggah_dok = "" if baru or not boleh_ubah else _panel_unggah(d, baru=False)
     p_dok = unggah_dok + _bilah_cek_dokumen(boleh_ubah) + f"""{ks('baku', 'Dokumen baku', pilih='slot')}<div class="badan">
 <p class="petunjuk">Satu kesatuan dengan formulir permohonan: slotnya tetap, tinggal diisi.
-Yang dikosongkan tidak ikut tercetak.</p>
+Yang dikosongkan tidak ikut tercetak. Salah tempat? Seret <b>⠿</b> atau tekan <b>⇄</b> untuk
+memindahkan isinya ke slot lain atau ke Dokumen tambahan; slot yang sudah terisi bertukar isi.</p>
 {_isian_baku(d, otomatis)}
 </div></div>
 
 {ks('dokumen', 'Dokumen tambahan &amp; alas hak', pilih='baris')}<div class="badan">
 <div class="baris-dinamis" data-dinamis="dokumen">
-  {''.join(_baris_dinamis("dokumen", i + 1, _isi_dokumen(x)) for i, x in enumerate(sisa))}
-  <template>{_baris_dinamis("dokumen", 0, _isi_dokumen())}</template>
+  {''.join(_baris_dinamis("dokumen", i + 1, _isi_dokumen(x), TOMBOL_PINDAH) for i, x in enumerate(sisa))}
+  <template>{_baris_dinamis("dokumen", 0, _isi_dokumen(), TOMBOL_PINDAH)}</template>
 </div>
 <button type="button" class="btn kecil" data-tambah="dokumen" style="margin-top:.5rem">
   + Tambah dokumen</button>
