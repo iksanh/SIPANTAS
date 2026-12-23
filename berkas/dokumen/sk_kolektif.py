@@ -2,8 +2,9 @@
 """SK kolektif: satu konsep Keputusan Pemberian Hak Milik untuk banyak bidang.
 
 Dipakai kegiatan massal (mis. Lintas Sektor/MBR): petugas mencentang berkas
-di daftar, mengisi data kegiatan, lalu mengunduh satu DOCX berisi SK dan
-lampiran satu baris per bidang. Templatenya `templates/sk-kolektif.docx`.
+di daftar, mengisi data kegiatan, lalu mengunduh satu ZIP: DOCX berisi SK dan
+lampiran satu baris per bidang (template `templates/sk_kolektif.docx`), dan
+XLSX berisi lampiran yang sama supaya mudah diolah.
 
 Sengaja KONSEP: nomor urut SK dikosongkan untuk ditulis di Word, tidak ada
 yang ditulis ke basis data, dan dokumennya tidak diarsipkan, jadi boleh
@@ -14,10 +15,28 @@ import datetime as dt
 import io
 import re
 
-from . import docxgen, konteks, templat
+from . import docxgen, konteks, lampiran_excel, templat
 from .. import util
 
 JENIS = "sk_kolektif"
+
+# Lampiran Excel: (judul, kunci _baris, lebar), sama dengan tabel di templatenya
+KOLOM = (
+    ("NO.", None, 5),
+    ("NAMA", "nama", 20),
+    ("NIK", "nik", 19),
+    ("TANGGAL LAHIR", "tanggal_lahir", 12),
+    ("PEKERJAAN", "pekerjaan", 14),
+    ("ALAMAT", "alamat", 22),
+    ("ALAS HAK", "alas_hak", 24),
+    ("LUAS (m2)", "luas_angka", 9),
+    ("NOMOR DAN TANGGAL PETA BIDANG TANAH", "pbt", 18),
+    ("NIB", "nib", 17),
+    ("PENGGUNAAN TANAH (EKSISTING)", "penggunaan_sekarang", 16),
+    ("RTRW", "rtrw", 18),
+    ("PENGGUNAAN TANAH YANG DIBERIKAN", "penggunaan_diberikan", 16),
+    ("NOMOR DAN TANGGAL RISALAH", "risalah", 18),
+)
 
 # ---------------------------------------------------------------- alas hak
 _AWAL_SURAT = (r"Surat|Akta|Sertipikat|Sertifikat|Kutipan|Keterangan|Berita\s+Acara|"
@@ -122,6 +141,7 @@ def _baris(c, d):
         "alamat": c.get("alamat_penerima") or "",
         "alas_hak": alas_hak(c.get("riwayat") or []),
         "luas": util.format_angka(t["luas_pbt"]) if t.get("luas_pbt") else "",
+        "luas_angka": t.get("luas_pbt") or "",
         "pbt": _gabung(c.get("nomor_pbt"), c.get("tanggal_pbt")),
         "nib": c.get("nib") or "",
         "penggunaan_sekarang": c.get("penggunaan_sekarang") or "",
@@ -204,11 +224,22 @@ def contoh():
     }
 
 
+def lampiran(c):
+    # nomor urut dan tanggalnya kosong, sama dengan lampiran di templatenya
+    return lampiran_excel.buat(
+        [("LAMPIRAN", "KEPUTUSAN KEPALA KANTOR PERTANAHAN KABUPATEN BONE BOLANGO"),
+         ("NOMOR", f"     /HM/{c['kantor_kode']}/{c['bulan_romawi']}/{c['tahun']}"),
+         ("TANGGAL", f"     {c['bulan_tahun']}")], KOLOM, c["bidang"])
+
+
 def rakit(k, ids, isian):
-    """(isi DOCX dalam BytesIO, nama berkas unduhan)."""
+    """(ZIP berisi SK DOCX dan lampiran XLSX dalam BytesIO, nama berkas unduhan)."""
     c = konteks_dari(k, ids, isian)
-    keluar = io.BytesIO()
-    docxgen.render(templat.jalur(JENIS), c, keluar)
-    keluar.seek(0)
-    nama = f"SK kolektif - {c['nama_desa'] or 'tanpa desa'} - {c['jumlah_bidang']} bidang.docx"
-    return keluar, re.sub(r'[\\/:*?"<>|]', "-", nama)
+    sk = io.BytesIO()
+    docxgen.render(templat.jalur(JENIS), c, sk)
+    pokok = re.sub(r'[\\/:*?"<>|]', "-",
+                   f"{c['nama_desa'] or 'tanpa desa'} - {c['jumlah_bidang']} bidang")
+    return lampiran_excel.kemas([
+        (f"SK kolektif - {pokok}.docx", sk.getvalue()),
+        (f"Lampiran SK kolektif - {pokok}.xlsx", lampiran(c)),
+    ]), f"SK kolektif - {pokok}.zip"

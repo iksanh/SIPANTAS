@@ -14,7 +14,7 @@ import urllib.parse as up
 from flask import Blueprint, Response, g, redirect, request
 
 from .. import izin, kabar, web
-from ..dokumen import konteks, sk_kolektif, templat
+from ..dokumen import konteks, risalah_kolektif, templat
 
 bp = Blueprint("template", __name__, url_prefix="/template")
 
@@ -76,7 +76,7 @@ def unduh(jenis):
 def _sesudah_ubah(jenis, pesan):
     """Rakit sekali dengan konteks contoh. Template yang penandanya rusak
     ketahuan di sini, bukan saat dokumennya dibutuhkan."""
-    contoh = (sk_kolektif.contoh() if jenis == sk_kolektif.JENIS
+    contoh = (risalah_kolektif.CONTOH[jenis]() if jenis in risalah_kolektif.CONTOH
               else konteks.konteks_contoh(g.k)[0])
     galat = templat.uji_rakit(jenis, contoh)
     if galat:

@@ -948,9 +948,9 @@ class Tampilan(Dasar):
         # surat tugas juga berlaku untuk semua jenis hak: tabnya sendiri
         self.assertEqual(sorted(re.findall(r'id="b-(tpl-[\w-]+)"', tugas)),
                          ["tpl-surat_tugas"])
-        # SK kolektif dirakit dari banyak berkas, bukan satu: tabnya sendiri
+        # Risalah dan SK kolektif dirakit dari banyak berkas, bukan satu: tabnya sendiri
         self.assertEqual(sorted(re.findall(r'id="b-(tpl-[\w-]+)"', kolektif)),
-                         ["tpl-sk_kolektif"])
+                         ["tpl-risalah_kolektif", "tpl-sk_kolektif"])
         self.assertEqual(sorted(re.findall(r'id="b-(tpl-[\w-]+)"', loket)),
                          ["tpl-checklist", "tpl-pengembalian"])
         self.assertEqual(sorted(re.findall(r'id="b-(tpl-[\w-]+)"', hm)),

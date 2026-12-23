@@ -3203,18 +3203,24 @@
   function pasangKolektif() {
     var form = document.querySelector("form[data-sk-kolektif]");
     if (!form) return;
-    var dialog = form.querySelector(".kolektif-dialog");
-    var buka = form.querySelector("[data-kolektif-buka]");
+    var tombol = [].slice.call(form.querySelectorAll("[data-kolektif-buka]"));
+    var NAMA_HAK = { HM: "Hak Milik", HP: "Hak Pakai" };
     var info = form.querySelector("[data-kolektif-jumlah]");
     var semua = form.querySelector("[data-pilih-semua]");
     var awal = info.textContent, KUNCI = "sk-kolektif-isian", terakhir = null;
 
     function kotak() { return [].slice.call(form.querySelectorAll('input[name="id"]')); }
     function terpilih() { return kotak().filter(function (x) { return x.checked; }); }
-    function masalah(c) {
+    function dialogDari(jenis) {
+      return form.querySelector('[data-kolektif-dialog="' + jenis + '"]');
+    }
+    /* Syarat kedua dokumen. Selebihnya (mis. panitia) diperiksa server. */
+    function masalahUmum(c) {
       if (c.length < 2) return "centang minimal dua berkas";
-      if (c.some(function (x) { return x.dataset.hak !== "HM"; }))
-        return "SK kolektif hanya untuk Hak Milik";
+      if (c.some(function (x) { return !NAMA_HAK[x.dataset.hak]; }))
+        return "dokumen kolektif hanya untuk Hak Milik atau Hak Pakai";
+      if (c.some(function (x) { return x.dataset.hak !== c[0].dataset.hak; }))
+        return "jenis haknya harus sama";
       if (c.some(function (x) { return !x.dataset.desa; }))
         return "ada berkas yang letak tanahnya belum diisi";
       var desa = {};
@@ -3222,12 +3228,20 @@
       var n = Object.keys(desa).length;
       return n > 1 ? "berkasnya tersebar di " + n + " desa, harus satu desa" : "";
     }
+    function masalah(jenis, c) {
+      return masalahUmum(c) || (jenis === "sk" && c[0].dataset.hak !== "HM" ?
+        "SK kolektif hanya untuk Hak Milik" : "");
+    }
     function segarkan() {
-      var semuaKotak = kotak(), c = terpilih(), m = masalah(c);
+      var semuaKotak = kotak(), c = terpilih(), m = masalahUmum(c);
       info.textContent = !c.length ? awal :
         c.length + " berkas dipilih · " + (m || c[0].dataset.desa);
       info.classList.toggle("kolektif-salah", !!(c.length && m));
-      buka.disabled = !!m;
+      tombol.forEach(function (b) {
+        var salah = masalah(b.dataset.kolektifBuka, c);
+        b.disabled = !!salah;
+        b.title = c.length ? salah : "";
+      });
       semua.checked = c.length > 0 && c.length === semuaKotak.length;
       semua.indeterminate = c.length > 0 && c.length < semuaKotak.length;
       semuaKotak.forEach(function (x) { x.closest("tr").classList.toggle("terpilih", x.checked); });
@@ -3251,28 +3265,43 @@
       if (ev.target === semua || ev.target.name === "id") segarkan();
     });
 
-    var ingat = [].slice.call(dialog.querySelectorAll("[data-ingat]"));
-    buka.addEventListener("click", function () {
-      var simpan = {};
+    var ingat = [].slice.call(form.querySelectorAll(".kolektif-dialog [data-ingat]"));
+    function buka(jenis) {
+      var dialog = dialogDari(jenis), simpan = {};
       try { simpan = JSON.parse(localStorage.getItem(KUNCI) || "{}"); } catch (e) {}
       ingat.forEach(function (x) { if (!x.value && simpan[x.name]) x.value = simpan[x.name]; });
       var tahun = form.querySelector('[name="tahun_kegiatan"]');
       if (!tahun.value) tahun.value = new Date().getFullYear();
       var c = terpilih();
       dialog.querySelector("[data-kolektif-ringkas]").textContent =
-        c.length + " bidang Hak Milik · " + c[0].dataset.desa;
+        c.length + " bidang " + NAMA_HAK[c[0].dataset.hak] + " · " + c[0].dataset.desa;
       dialog.showModal();
-      ingat[0].focus();
+      dialog.querySelector("input").focus();
+    }
+    tombol.forEach(function (b) {
+      b.addEventListener("click", function () { buka(b.dataset.kolektifBuka); });
     });
-    form.querySelector("[data-kolektif-tutup]").addEventListener("click", function () {
-      dialog.close();
+    [].forEach.call(form.querySelectorAll(".kolektif-dialog"), function (dialog) {
+      dialog.querySelector("[data-kolektif-tutup]").addEventListener("click", function () {
+        dialog.close();
+      });
+      /* Enter bawaan peramban menekan tombol kirim PERTAMA di form (SK), jadi
+         tiap dialog menekan tombolnya sendiri. */
+      dialog.addEventListener("keydown", function (ev) {
+        if (ev.key !== "Enter" || ev.target.tagName !== "INPUT") return;
+        ev.preventDefault();
+        dialog.querySelector('button[type="submit"]').click();
+      });
     });
     form.addEventListener("submit", function () {
       var simpan = {};
       ingat.forEach(function (x) { simpan[x.name] = x.value; });
       try { localStorage.setItem(KUNCI, JSON.stringify(simpan)); } catch (e) {}
       /* Unduhannya tidak berpindah halaman, jadi dialognya ditutup sendiri. */
-      setTimeout(function () { dialog.close(); }, 0);
+      setTimeout(function () {
+        [].forEach.call(form.querySelectorAll(".kolektif-dialog[open]"),
+                        function (d) { d.close(); });
+      }, 0);
     });
     segarkan();
   }

@@ -58,7 +58,7 @@ VARIAN_TUGAS = "tugas"
 VARIAN_KOLEKTIF = "kolektif"
 NAMA_VARIAN = dict(VARIAN, **{VARIAN_LOKET: "Cetakan loket",
                               VARIAN_TUGAS: "Surat tugas",
-                              VARIAN_KOLEKTIF: "SK kolektif"})
+                              VARIAN_KOLEKTIF: "Dokumen kolektif"})
 
 # Cetakan loket punya sumbu varian sendiri — per formulir lampiran Permen
 # (184 untuk Hak Milik), bukan per tata naskah (Hak Milik / wakaf) seperti
@@ -79,10 +79,13 @@ SURAT_TUGAS = {
 }
 
 
-# Satu SK untuk banyak bidang Hak Milik dalam satu desa, dirakit dari berkas
-# yang dicentang di daftar berkas (dokumen/sk_kolektif.py). Penandanya bukan
-# penanda satu berkas, jadi konteks contohnya pun sendiri: sk_kolektif.contoh().
-SK_KOLEKTIF = {
+# Satu Risalah atau SK untuk banyak bidang dalam satu desa, dirakit dari berkas
+# yang dicentang di daftar berkas (dokumen/risalah_kolektif.py, sk_kolektif.py).
+# Penandanya bukan penanda satu berkas, jadi konteks contohnya pun sendiri:
+# risalah_kolektif.CONTOH.
+KOLEKTIF = {
+    "risalah_kolektif": ("Risalah Kolektif", "Konsep Risalah Panitia A secara kolektif "
+                                             "(lampirannya berkas Excel)"),
     "sk_kolektif": ("SK Kolektif", "Konsep SK Pemberian Hak Milik secara kolektif "
                                    "dengan lampiran per bidang"),
 }
@@ -100,7 +103,7 @@ def _susun_jenis():
     for dok, (nama, uraian) in SURAT_TUGAS.items():
         # berlaku untuk semua jenis hak, jadi tidak menumpang di tab tata naskah
         hasil[dok] = (nama, f"{dok}.docx", uraian, dok, VARIAN_TUGAS)
-    for dok, (nama, uraian) in SK_KOLEKTIF.items():
+    for dok, (nama, uraian) in KOLEKTIF.items():
         hasil[dok] = (nama, f"{dok}.docx", uraian, dok, VARIAN_KOLEKTIF)
     for dok, (nama, uraian) in KELENGKAPAN.items():
         # varian "loket": bukan tata naskah Hak Milik maupun wakaf, melainkan

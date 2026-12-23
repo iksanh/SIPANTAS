@@ -8,7 +8,11 @@ Syaratnya: semua berkas Hak Milik dan terletak di satu desa.
 """
 import io
 import unittest
+import zipfile
 import urllib.parse as up
+
+from docx import Document
+from openpyxl import load_workbook
 
 from berkas import db
 from berkas.dokumen import sk_kolektif, templat
@@ -68,6 +72,24 @@ class Template(unittest.TestCase):
         dikenal, asing = templat.bandingkan(templat.penanda("sk_kolektif"),
                                             sk_kolektif.contoh())
         self.assertEqual(asing, [], "penanda template tidak dikenal konteks SK kolektif")
+
+
+class KolomExcel(unittest.TestCase):
+    def test_judulnya_sama_dengan_tabel_di_template(self):
+        t = Document(templat.jalur("sk_kolektif")).tables[-1]
+        rapi = lambda s: " ".join(s.split()).upper()
+        self.assertEqual([rapi(j) for j, _, _ in sk_kolektif.KOLOM],
+                         [rapi(s.text) for s in t.rows[0].cells])
+
+
+class Naskah(unittest.TestCase):
+    def test_rujukan_kolom_dan_jenis_hak(self):
+        teks = teks_docx(templat.jalur("sk_kolektif"))
+        self.assertNotIn("Hak Pakai", teks)
+        # zonasi RTRW ada di kolom 12; kolom 14 nomor dan tanggal risalah
+        zonasi = next(b for b in teks.splitlines() if "sesuai Zonasi" in b)
+        self.assertIn("kolom 12 lampiran", zonasi)
+        self.assertEqual(sk_kolektif.KOLOM[11][1], "rtrw")
 
 
 class Unduh(Dasar):
@@ -131,10 +153,13 @@ class Unduh(Dasar):
         b = self.berkas(c, "Siti Ma'rufah", desa)
         j = self.unduh(c, [b, a])
         self.assertEqual(j.status_code, 200, j.headers.get("Location"))
-        self.assertIn("wordprocessingml", j.headers["Content-Type"])
-        self.assertIn(up.quote("SK kolektif - Mamungaa Timur - 2 bidang.docx"),
+        self.assertEqual(j.headers["Content-Type"], "application/zip")
+        self.assertIn(up.quote("SK kolektif - Mamungaa Timur - 2 bidang.zip"),
                       j.headers["Content-Disposition"])
-        teks = teks_docx(io.BytesIO(j.get_data()))
+        with zipfile.ZipFile(io.BytesIO(j.get_data())) as z:
+            isi = {n.rsplit(".", 1)[1]: z.read(n) for n in z.namelist()}
+        self.assertEqual(sorted(isi), ["docx", "xlsx"])
+        teks = teks_docx(io.BytesIO(isi["docx"]))
 
         self.assertNotIn("{{", teks, "masih ada penanda yang tidak terganti")
         self.assertIn("ATAS NAMA RUSTAM, DKK ATAS TANAH SEJUMLAH 2 (DUA) BIDANG", teks)
@@ -156,6 +181,17 @@ class Unduh(Dasar):
         self.assertIn("12-05-1970", teks)
         self.assertIn("Kawasan permukiman", teks)
         self.assertIn("tanggal 25 November 2026", teks)
+
+        # Excel: isinya sama dengan lampiran di Word, kecuali luas berupa angka
+        ws = load_workbook(io.BytesIO(isi["xlsx"])).active
+        word = Document(io.BytesIO(isi["docx"])).tables[-1]
+        self.assertEqual([s.value for s in ws[6]], list(range(1, 15)))
+        self.assertEqual(ws.max_row, 8)
+        for i in (0, 1):
+            w = [s.text for s in word.rows[2 + i].cells]
+            x = [s.value for s in ws[7 + i]]
+            self.assertEqual([str(v or "") for v in x[1:]], w[1:])
+            self.assertIsInstance(x[7], int)
 
     def test_tidak_menulis_nomor_ke_berkas(self):
         c = self.klien(masuk=True)
@@ -225,7 +261,7 @@ class Unduh(Dasar):
         j = self.unduh(p, [milik_p, milik_admin])
         self.assertEqual(j.status_code, 303)
         self.assertIn("galat=", j.headers["Location"])
-        self.assertNotIn("wordprocessingml", j.headers.get("Content-Type", ""))
+        self.assertNotIn("zip", j.headers.get("Content-Type", ""))
 
 
 class HalamanTemplate(Dasar):

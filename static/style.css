@@ -1256,6 +1256,7 @@ tr.terpilih td{background:var(--aksen-lembut)}
 .kolektif-bilah{display:flex;align-items:center;justify-content:space-between;gap:.75rem;
   padding:.55rem .75rem;border-bottom:1px solid var(--garis)}
 .kolektif-bilah .petunjuk{margin:0}
+.kolektif-tombol{display:flex;gap:.4rem;flex-shrink:0}
 .kolektif-bilah .kolektif-salah{color:var(--galat)}
 .kolektif-dialog{width:min(40rem,calc(100vw - 2rem));padding:1.1rem 1.2rem;border:1px solid var(--garis2);
   border-radius:var(--r-l);background:var(--papan);color:var(--tinta);box-shadow:var(--bayang3)}

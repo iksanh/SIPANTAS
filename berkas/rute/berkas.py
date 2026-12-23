@@ -12,9 +12,9 @@ from flask import Blueprint, g, jsonify, redirect, request
 
 from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, pbt, referensi, riwayat_teks,
                unggah, web)
-from ..dokumen import foto, konteks, sk_kolektif, terbitkan
+from ..dokumen import foto, konteks, risalah_kolektif, sk_kolektif, terbitkan
 from ..util import ke_int
-from .unduhan import DOCX, _lampiran
+from .unduhan import _lampiran
 
 bp = Blueprint("berkas", __name__)
 
@@ -109,7 +109,7 @@ def urai_riwayat():
     return jsonify(riwayat_teks.urai(teks))
 
 
-# ------------------------------------------------------------- SK kolektif
+# -------------------------------------------------- Risalah & SK kolektif
 def _kembali_daftar():
     """Alamat daftar berkas yang dikirim formulir, tanpa kabar lamanya.
     Selain alamat /berkas di aplikasi ini, kembali ke /berkas polos."""
@@ -122,19 +122,29 @@ def _kembali_daftar():
     return "/berkas", tanya
 
 
-@bp.post("/berkas/sk-kolektif")
-def sk_kolektif_unduh():
-    """Konsep SK kolektif dari berkas yang dicentang di daftar. Tidak menulis
-    apa pun: nomor SK dikosongkan, dokumennya langsung dikirim."""
+def _unduh_kolektif(dokumen):
+    """Rakit `dokumen` (sk_kolektif / risalah_kolektif) dari berkas yang dicentang
+    di daftar. Tidak menulis apa pun: dokumennya langsung dikirim."""
     ids = sorted({i for i in (ke_int(x) for x in request.form.getlist("id")) if i})
     for bid in ids:
         izin.pastikan_lihat(g.k, bid)
-    galat = sk_kolektif.periksa(g.k, ids)
+    galat = dokumen.periksa(g.k, ids)
     if galat:
         jalur, tanya = _kembali_daftar()
         return redirect(jalur + "?" + up.urlencode(tanya + [("galat", " ".join(galat))]), 303)
-    isi, nama = sk_kolektif.rakit(g.k, ids, request.form)
-    return _lampiran(isi.getvalue(), DOCX, nama)
+    isi, nama = dokumen.rakit(g.k, ids, request.form)
+    # ZIP: naskahnya DOCX, lampirannya XLSX
+    return _lampiran(isi.getvalue(), "application/zip", nama)
+
+
+@bp.post("/berkas/sk-kolektif")
+def sk_kolektif_unduh():
+    return _unduh_kolektif(sk_kolektif)
+
+
+@bp.post("/berkas/risalah-kolektif")
+def risalah_kolektif_unduh():
+    return _unduh_kolektif(risalah_kolektif)
 
 
 # ------------------------------------------------------------------- simpan
