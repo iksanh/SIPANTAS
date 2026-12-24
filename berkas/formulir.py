@@ -9,10 +9,24 @@ tanpa perlu melacak mana yang berubah.
 
 Tidak ada HTTP di sini; yang masuk hanya request.form.
 """
-from . import db, izin, lapang, util
+from . import db, foto_hp, izin, lapang, util
 
 _n = util.teks_atau_none
 _i = util.ke_int
+
+
+def _nomor_kembar(k):
+    """{id berkas: [id berkas lain yang nomornya sama]}. Diperiksa terhadap semua
+    berkas, juga milik petugas lain: dua petugas yang mengetik nomor sama justru
+    yang perlu ketahuan. Spasi dan besar-kecil huruf diabaikan, seperti saat
+    mencocokkan foto dari HP."""
+    kelompok = {}
+    for r in k.execute("SELECT id, nomor_berkas FROM berkas ORDER BY id"):
+        kunci = foto_hp._sama(r["nomor_berkas"])
+        if kunci:
+            kelompok.setdefault(kunci, []).append(r["id"])
+    return {i: [x for x in ids if x != i]
+            for ids in kelompok.values() if len(ids) > 1 for i in ids}
 
 
 def daftar(k, pengguna, semua=False):
@@ -25,7 +39,7 @@ def daftar(k, pengguna, semua=False):
     """
     saring, parameter = ("", ()) if semua else izin.saringan_daftar(pengguna)
     baris = [dict(r) for r in k.execute(f"""
-        SELECT b.id, b.status, b.jenis_kegiatan, b.jenis_hak_dimohon AS kode_hak,
+        SELECT b.id, b.nomor_berkas, b.status, b.jenis_kegiatan, b.jenis_hak_dimohon AS kode_hak,
                b.dibuat_oleh, u.nama AS pemilik, b.tinjau_lapang,
                {lapang.SQL_JUMLAH_FOTO} AS n_foto,
                (SELECT nama FROM pihak WHERE berkas_id=b.id AND peran IN ('penerima_hak','pemohon')
@@ -42,7 +56,9 @@ def daftar(k, pengguna, semua=False):
         LEFT JOIN pengguna u ON u.id=b.dibuat_oleh
         {saring}
         ORDER BY b.id DESC""", parameter)]
+    kembar = _nomor_kembar(k)
     for b in baris:
+        b["kembar"] = kembar.get(b["id"], [])
         b["boleh_ubah"] = izin.boleh_ubah(pengguna, b["dibuat_oleh"])
         b["lapang"] = lapang.keadaan(b["tinjau_lapang"], b["n_foto"])
 
@@ -85,7 +101,8 @@ def saring(baris, cari="", hak="", status="", kegiatan="", kecamatan="", desa=""
             return False
         if kata:
             teks = " ".join(str(x or "").lower() for x in (
-                f"{b['id']:04d}", b["penerima"], b["kuasa"], b["desa"], b["kecamatan"],
+                f"{b['id']:04d}", b["nomor_berkas"], b["penerima"], b["kuasa"],
+                b["desa"], b["kecamatan"],
                 b["nomor_risalah"], b["nomor_sk"], b["kode_hak"], b["pemilik"]))
             return all(x in teks for x in kata)
         return True

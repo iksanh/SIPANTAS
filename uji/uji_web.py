@@ -834,6 +834,56 @@ class Rbac(Dasar):
             k.close()
         return bid
 
+    # ----- nomor berkas di daftar
+    def test_nomor_berkas_kembar_ditandai(self):
+        def buat(c, nomor):
+            j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
+                                             "nomor_berkas": nomor})
+            return int(j.headers["Location"].split("/berkas/")[1].split("?")[0])
+
+        def baris(c, bid, tanya=""):
+            h = c.get("/berkas" + tanya).get_data(as_text=True)
+            i = h.index(f'name="id" value="{bid}"')
+            return h[h.rindex("<tr>", 0, i):h.index("</tr>", i)]
+
+        admin, tugas = self.klien(masuk=True), self.petugas("kembarnomor")
+        a = buat(admin, "880/2026 A")
+        b = buat(tugas, "880/2026a")                    # beda spasi dan huruf saja
+        lain, kosong, kosong2 = buat(admin, "8801/2026"), buat(admin, ""), buat(admin, " ")
+        self.assertIn(f"kembar: {b:04d}<", baris(admin, a))
+        self.assertIn(f"kembar: {a:04d}<", baris(admin, b))
+        for bid in (lain, kosong, kosong2):
+            self.assertNotIn("kembar", baris(admin, bid))
+        # Kembarannya milik orang lain atau tersaring: tandanya tetap tampil.
+        self.assertIn(f"kembar: {a:04d}<", baris(tugas, b))
+        self.assertIn(f"kembar: {b:04d}<", baris(admin, a, "?q=880/2026+a"))
+        # Nomornya dibetulkan: tandanya hilang.
+        admin.post(f"/berkas/{a}", data={"status": "draf", "nomor_berkas": "881/2026"})
+        self.assertNotIn("kembar", baris(admin, b))
+
+    def test_daftar_menampilkan_nomor_berkas_seperti_diketik(self):
+        c = self.klien(masuk=True)
+        def buat(nomor):
+            j = c.post("/berkas/baru", data={"status": "draf", "jenis_kegiatan": "baru",
+                                             "penerima_nama": "Uji Nomor",
+                                             "nomor_berkas": nomor})
+            return int(j.headers["Location"].split("/berkas/")[1].split("?")[0])
+
+        def baris(h, bid):
+            i = h.index(f'name="id" value="{bid}"')
+            return h[h.rindex("<tr>", 0, i):h.index("</tr>", i)]
+
+        isi, kosong = buat("7731/<b>2026"), buat("")
+        h = c.get("/berkas").get_data(as_text=True)
+        self.assertIn("<th>No. berkas</th>", h)
+        self.assertIn('<td class="nomor">7731/&lt;b&gt;2026</td>', baris(h, isi))
+        self.assertIn("belum diisi", baris(h, kosong))
+        self.assertNotIn("belum diisi", baris(h, isi))
+        # Bisa dicari lewat kotak cari.
+        h = c.get("/berkas?q=7731").get_data(as_text=True)
+        self.assertIn(f'name="id" value="{isi}"', h)
+        self.assertNotIn(f'name="id" value="{kosong}"', h)
+
     # ----- yang boleh
     def test_petugas_bisa_menambah_dan_mengubah_berkasnya(self):
         c = self.petugas("tugas1")

@@ -617,7 +617,7 @@ def _form_saring(k, baris, saringan):
     <label for="cari-berkas">Cari berkas</label>
     <div class="cari-kotak">
       <input type="search" id="cari-berkas" name="q" value="{e(saringan['q'])}"
-             placeholder="Nama penerima, kuasa, desa, nomor risalah / SK…" autocomplete="off">
+             placeholder="Nama, desa, nomor berkas / risalah / SK…" autocomplete="off">
       <button class="btn utama" type="submit">Cari</button>
     </div>
   </div>
@@ -717,6 +717,20 @@ def _tag_lapang(tanda, n_foto):
     return ""
 
 
+def _sel_nomor_berkas(nomor, kembar=()):
+    """Nomor berkas persis seperti diketik petugas, supaya salah ketik kelihatan.
+    kembar = id berkas lain yang nomornya sama."""
+    if not (nomor or "").strip():
+        return '<td><span class="petunjuk">belum diisi</span></td>'
+    tag = ""
+    if kembar:
+        semua = ", ".join(f"{i:04d}" for i in kembar)
+        ringkas = semua if len(kembar) <= 2 else f"{kembar[0]:04d} +{len(kembar) - 1}"
+        tag = (f'<div class="tag-lapang"><span class="cap merah" title="Nomor ini juga '
+               f'dipakai berkas No {semua}">kembar: {ringkas}</span></div>')
+    return f'<td class="nomor">{e(nomor)}{tag}</td>'
+
+
 def halaman_daftar(k, pengguna, baris, ringkasan, pesan=None, tersaring=None, saringan=None):
     """baris = semua berkas yang boleh dilihat (untuk ringkasan dan hitungan
     dropdown); tersaring = yang lolos saringan, lalu dipotong per halaman."""
@@ -750,6 +764,7 @@ def halaman_daftar(k, pengguna, baris, ringkasan, pesan=None, tersaring=None, sa
       data-ubah="{1 if b['boleh_ubah'] else 0}"
       aria-label="Pilih berkas {b['id']:04d}"></td>
   <td class="nomor">{b['id']:04d}</td>
+  {_sel_nomor_berkas(b['nomor_berkas'], b['kembar'])}
   <td><a href="/berkas/{b['id']}"><b>{e(b['penerima'] or '(tanpa nama)')}</b></a>
       {'<div class="petunjuk">a.n. kuasa ' + e(b['kuasa']) + '</div>' if b['kuasa'] else ''}</td>
   <td><span class="cap aksen">{e(b['kode_hak'])}</span>
@@ -780,7 +795,7 @@ def halaman_daftar(k, pengguna, baris, ringkasan, pesan=None, tersaring=None, sa
 <table><thead><tr>
   <th class="pilih"><input type="checkbox" data-pilih-semua
       aria-label="Pilih semua berkas di halaman ini"></th>
-  <th>No</th><th>Penerima hak</th><th>Hak</th><th>Letak</th>
+  <th>No</th><th>No. berkas</th><th>Penerima hak</th><th>Hak</th><th>Letak</th>
   <th style="text-align:right">Luas m²</th><th>Risalah</th><th>SK</th><th>Status</th>
   <th>Pemilik</th>
 </tr></thead><tbody>{''.join(tr)}</tbody></table></div>
