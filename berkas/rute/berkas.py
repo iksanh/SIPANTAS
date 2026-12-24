@@ -10,8 +10,8 @@ import urllib.parse as up
 
 from flask import Blueprint, abort, g, jsonify, redirect, request
 
-from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, pbt, referensi, riwayat_teks,
-               unggah, web)
+from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, lapang, pbt, referensi,
+               riwayat_teks, unggah, web)
 from ..dokumen import foto, konteks, risalah_kolektif, sk_kolektif, terbitkan
 from ..util import ke_int
 from .unduhan import _lampiran
@@ -29,9 +29,11 @@ def daftar():
     a = request.args
     saringan = {"q": a.get("q", "").strip(), "hak": a.get("hak", ""),
                 "status": a.get("status", ""), "kegiatan": a.get("kegiatan", ""),
-                "kec": a.get("kec", ""), "desa": a.get("desa", "")}
+                "kec": a.get("kec", ""), "desa": a.get("desa", ""),
+                "lapang": a.get("lapang", "")}
     tersaring = formulir.saring(baris, saringan["q"], saringan["hak"], saringan["status"],
-                                saringan["kegiatan"], saringan["kec"], saringan["desa"])
+                                saringan["kegiatan"], saringan["kec"], saringan["desa"],
+                                saringan["lapang"])
     per = ke_int(a.get("per"))
     saringan["per"] = per if per in web.PER_HALAMAN else web.PER_BAWAAN
     saringan["hal"] = max(1, ke_int(a.get("hal")) or 1)
@@ -160,6 +162,47 @@ def sk_kolektif_unduh():
 @bp.post("/berkas/risalah-kolektif")
 def risalah_kolektif_unduh():
     return _unduh_kolektif(risalah_kolektif)
+
+
+# ---------------------------------------------------- siap turun lapang
+def _sebut_nomor(ids, maks=12):
+    """0003, 0004, … dan 5 lainnya: kabar di alamat ada batas panjangnya."""
+    teks = ", ".join(f"{i:04d}" for i in ids[:maks])
+    return teks + (f", dan {len(ids) - maks} lainnya" if len(ids) > maks else "")
+
+
+@bp.post("/berkas/turun-lapang")
+def turun_lapang():
+    """Pasang (siap=1) atau lepas (siap=0) tanda siap turun lapang pada berkas yang
+    dicentang di daftar. Yang sudah berfoto atau bukan haknya diubah dilewati dan
+    disebut nomornya; yang tandanya memang sudah begitu tidak dihitung."""
+    siap = request.form.get("siap") == "1"
+    ids = sorted({i for i in (ke_int(x) for x in request.form.getlist("id")) if i})
+    pemilik = {bid: izin.pastikan_lihat(g.k, bid) for bid in ids}
+    kena, berfoto, terkunci = [], [], []
+    for bid in ids:
+        if not izin.boleh_ubah(g.pengguna, pemilik[bid]):
+            terkunci.append(bid)
+        elif siap and lapang.jumlah_foto(g.k, bid):
+            berfoto.append(bid)
+        elif lapang.bertanda(g.k, bid) != siap:
+            (lapang.pasang if siap else lapang.lepas)(g.k, bid)
+            kena.append(bid)
+    g.k.commit()
+
+    kabar_ = []
+    if kena:
+        kabar_.append(f"{len(kena)} berkas ditandai siap turun lapang." if siap else
+                      f"Tanda siap turun lapang dilepas dari {len(kena)} berkas.")
+    else:
+        kabar_.append("Tidak ada berkas yang diubah." if ids else "Centang dulu berkasnya.")
+    if berfoto:
+        kabar_.append(f"Dilewati karena sudah punya foto: {_sebut_nomor(berfoto)}.")
+    if terkunci:
+        kabar_.append(f"Dilewati karena hanya admin yang boleh mengubah: {_sebut_nomor(terkunci)}.")
+    jalur, tanya = _kembali_daftar()
+    return redirect(jalur + "?" + up.urlencode(
+        tanya + [("baik" if kena else "galat", " ".join(kabar_))]), 303)
 
 
 # ------------------------------------------------------------------- simpan

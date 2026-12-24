@@ -3653,11 +3653,31 @@
       return masalahUmum(c) || (jenis === "sk" && c[0].dataset.hak !== "HM" ?
         "SK kolektif hanya untuk Hak Milik" : "");
     }
+    /* Tombol turun lapang: jumlahnya hanya berkas yang benar-benar akan berubah.
+       Yang sudah berfoto dilewati; server memeriksanya lagi (rute turun_lapang). */
+    var aksiLapang = [].slice.call(form.querySelectorAll("[data-lapang-aksi]"));
+    aksiLapang.forEach(function (b) { b.dataset.teks = b.textContent; });
+    function segarkanLapang(c) {
+      aksiLapang.forEach(function (b) {
+        var siap = b.dataset.lapangAksi === "siap";
+        var n = c.filter(function (x) {
+          return x.dataset.ubah === "1" &&
+            (siap ? x.dataset.lapang === "belum" : x.dataset.bertanda === "1");
+        }).length;
+        b.disabled = !n;
+        b.textContent = b.dataset.teks + (n ? " (" + n + ")" : "");
+        b.title = n || !c.length ? "" : siap
+          ? "Yang dicentang sudah ditandai, sudah punya foto, atau hanya boleh diubah admin"
+          : "Yang dicentang tidak ada yang bertanda siap";
+      });
+    }
     function segarkan() {
       var semuaKotak = kotak(), c = terpilih(), m = masalahUmum(c);
+      var foto = c.filter(function (x) { return x.dataset.lapang === "sudah"; }).length;
       info.textContent = !c.length ? awal :
-        c.length + " berkas dipilih · " + (m || c[0].dataset.desa);
-      info.classList.toggle("kolektif-salah", !!(c.length && m));
+        c.length + " berkas dipilih" + (foto ? " (" + foto + " sudah turun lapang)" : "") +
+        " · " + (m ? "Risalah/SK kolektif: " + m : c[0].dataset.desa);
+      segarkanLapang(c);
       tombol.forEach(function (b) {
         var salah = masalah(b.dataset.kolektifBuka, c);
         b.disabled = !!salah;
@@ -3678,6 +3698,10 @@
           .forEach(function (y) { y.checked = x.checked; });
       }
       terakhir = x;
+    });
+    /* Enter di kotak centang bawaannya mengirim form lewat tombol pertama. */
+    form.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && ev.target.type === "checkbox") ev.preventDefault();
     });
     form.addEventListener("change", function (ev) {
       if (ev.target === semua) {

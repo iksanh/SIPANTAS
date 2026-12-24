@@ -7,7 +7,7 @@ import os
 import re
 import urllib.parse as up
 
-from . import db, foto_hp, izin, jalur, pemeliharaan, pradaftar, sinkron, util, wilayah
+from . import db, foto_hp, izin, jalur, lapang, pemeliharaan, pradaftar, sinkron, util, wilayah
 from . import susun_kelengkapan as SUSUN
 from .baca import ocr
 from .dokumen import foto as foto_lapang, konteks, risalah_kolektif, templat
@@ -502,7 +502,8 @@ PER_HALAMAN = (10, 25, 50, 100)
 PER_BAWAAN = 25
 # Kunci query string -> judul yang tampil di cap "saringan aktif".
 SARINGAN = [("hak", "Jenis hak"), ("status", "Status"), ("kegiatan", "Kegiatan"),
-            ("kec", "Kecamatan"), ("desa", "Desa/Kel."), ("q", "Cari")]
+            ("kec", "Kecamatan"), ("desa", "Desa/Kel."),
+            ("lapang", "Turun lapang"), ("q", "Cari")]
 
 
 def _alamat_daftar(saringan, **ubah):
@@ -589,6 +590,9 @@ def _form_saring(k, baris, saringan):
     n_keg = hitung("jenis_kegiatan")
     opsi_keg = [(v, f"{l} ({n_keg.get(v, 0)})") for v, l in KEGIATAN]
 
+    n_lapang = hitung("lapang")
+    opsi_lapang = [(v, f"{l} ({n_lapang.get(v, 0)})") for v, l in lapang.KEADAAN]
+
     n_kec = hitung("kecamatan")
     opsi_kec = [(v, f"{v} ({n_kec[v]})") for v in sorted(x for x in n_kec if x)]
 
@@ -623,6 +627,7 @@ def _form_saring(k, baris, saringan):
     {kotak("Kegiatan", "kegiatan", opsi_keg, saringan["kegiatan"], "Semua kegiatan")}
     {kotak("Kecamatan", "kec", opsi_kec, saringan["kec"], "Semua kecamatan")}
     {kotak("Desa / Kelurahan", "desa", opsi_desa, saringan["desa"], "Semua desa/kelurahan")}
+    {kotak("Turun lapang", "lapang", opsi_lapang, saringan["lapang"], "Semua")}
   </div>
   <noscript><button class="btn" type="submit">Terapkan saringan</button></noscript>
 </form>"""
@@ -630,7 +635,8 @@ def _form_saring(k, baris, saringan):
 
 def _saringan_aktif(saringan):
     """Cap untuk tiap saringan yang terpasang; klik × untuk melepas satu."""
-    label = {"hak": {}, "status": dict(STATUS), "kegiatan": dict(KEGIATAN)}
+    label = {"hak": {}, "status": dict(STATUS), "kegiatan": dict(KEGIATAN),
+             "lapang": dict(lapang.KEADAAN)}
     cap = []
     for kunci, judul in SARINGAN:
         v = saringan.get(kunci)
@@ -697,11 +703,25 @@ titik-titik atau dikosongkan untuk dilengkapi.</p>
 </dialog>"""
 
 
+def _tag_lapang(tanda, n_foto):
+    """Tag keadaan turun lapang; kosong untuk yang belum."""
+    kini = lapang.keadaan(tanda, n_foto)
+    if kini == lapang.SUDAH:
+        ket = ("Tanda siap masih terpasang, jadi berkas ini masih tampil di SIPANTAS Mobile"
+               if tanda else "Sudah ada fotonya, tidak bisa ditandai siap lagi")
+        return (f'<span class="cap hijau" title="{ket}">Sudah turun lapang · {n_foto} foto'
+                f'{" · masih di HP" if tanda else ""}</span>')
+    if kini == lapang.SIAP:
+        return ('<span class="cap kuning" title="Tampil di daftar Tinjau lapang SIPANTAS Mobile">'
+                'Siap turun lapang</span>')
+    return ""
+
+
 def halaman_daftar(k, pengguna, baris, ringkasan, pesan=None, tersaring=None, saringan=None):
     """baris = semua berkas yang boleh dilihat (untuk ringkasan dan hitungan
     dropdown); tersaring = yang lolos saringan, lalu dipotong per halaman."""
     saringan = {"q": "", "hak": "", "status": "", "kegiatan": "", "kec": "", "desa": "",
-                "per": PER_BAWAAN, "hal": 1, **(saringan or {})}
+                "lapang": "", "per": PER_BAWAAN, "hal": 1, **(saringan or {})}
     tersaring = baris if tersaring is None else tersaring
     per = saringan["per"]
     akhir = max(1, -(-len(tersaring) // per))
@@ -722,9 +742,12 @@ def halaman_daftar(k, pengguna, baris, ringkasan, pesan=None, tersaring=None, sa
     tr = []
     for b in potong:
         warna = {"selesai": "hijau", "ditolak": "merah", "diperiksa": "kuning"}.get(b["status"], "abu")
+        tag = _tag_lapang(b["tinjau_lapang"], b["n_foto"])
         tr.append(f"""<tr>
   <td class="pilih"><input type="checkbox" name="id" value="{b['id']}"
       data-hak="{e(b['kode_hak'] or '')}" data-desa="{e(b['desa'] or '')}"
+      data-lapang="{b['lapang']}" data-bertanda="{1 if b['tinjau_lapang'] else 0}"
+      data-ubah="{1 if b['boleh_ubah'] else 0}"
       aria-label="Pilih berkas {b['id']:04d}"></td>
   <td class="nomor">{b['id']:04d}</td>
   <td><a href="/berkas/{b['id']}"><b>{e(b['penerima'] or '(tanpa nama)')}</b></a>
@@ -735,7 +758,7 @@ def halaman_daftar(k, pengguna, baris, ringkasan, pesan=None, tersaring=None, sa
   <td class="angka">{util.format_angka(b['luas_pbt']) if b['luas_pbt'] else '-'}</td>
   <td class="nomor">{e(b['nomor_risalah'] or '-')}</td>
   <td class="nomor">{e(b['nomor_sk'] or '-')}</td>
-  <td><span class="cap {warna}">{e(b['status'])}</span></td>
+  <td><span class="cap {warna}">{e(b['status'])}</span>{f'<div class="tag-lapang">{tag}</div>' if tag else ''}</td>
   <td>{_cap_pemilik(b)}</td>
 </tr>""")
 
@@ -745,8 +768,12 @@ def halaman_daftar(k, pengguna, baris, ringkasan, pesan=None, tersaring=None, sa
 <input type="hidden" name="kembali" value="{e(_alamat_daftar(saringan))}">
 <div class="kartu"><div class="badan rapat">
 <div class="kolektif-bilah"><span class="petunjuk" data-kolektif-jumlah aria-live="polite">Centang
-  berkas di satu desa untuk membuat risalah atau SK kolektif.</span>
+  berkas untuk menandai siap turun lapang, atau berkas satu desa untuk risalah / SK kolektif.</span>
   <span class="kolektif-tombol">
+  <button type="submit" class="btn kecil" formaction="/berkas/turun-lapang" formnovalidate
+          name="siap" value="1" data-lapang-aksi="siap" disabled>Siap turun lapang</button>
+  <button type="submit" class="btn kecil" formaction="/berkas/turun-lapang" formnovalidate
+          name="siap" value="0" data-lapang-aksi="batal" disabled>Batalkan siap</button>
   <button type="button" class="btn kecil" data-kolektif-buka="risalah" disabled>Risalah kolektif</button>
   <button type="button" class="btn kecil" data-kolektif-buka="sk" disabled>SK kolektif</button></span></div>
 <div class="tabel-bungkus">
@@ -1262,6 +1289,7 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
              "hak_asal": {}, "pemeriksaan": {}, "pendapat": [], "risalah": {}, "sk": {},
              "foto": [], "panitia_anggota": []}
     t, ris, sk_, pem = d["tanah"], d["risalah"], d["sk"], d["pemeriksaan"]
+    n_foto = 0 if baru else lapang.jumlah_foto(k, d["id"])
     # Tombol "Salin dari…" hanya bagi berkas tersimpan yang boleh diubah.
     ks = lambda kunci, judul, pilih="": _kepala_salin(kunci, judul, not baru and boleh_ubah,
                                                          pilih)
@@ -1297,10 +1325,11 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
 </div>
 <div style="margin-top:.75rem">
   <input type="hidden" name="tinjau_lapang" value="0">
-  <label class="centang-sebaris"><input type="checkbox" name="tinjau_lapang" value="1"{" checked" if d.get("tinjau_lapang") else ""}>
-    Akan ditinjau lapang</label>
+  <label class="centang-sebaris"><input type="checkbox" name="tinjau_lapang" value="1"{" checked" if d.get("tinjau_lapang") else " disabled" if n_foto else ""}>
+    Siap turun lapang</label> {_tag_lapang(d.get("tinjau_lapang"), n_foto) if n_foto else ""}
   <div class="petunjuk">Berkas ini tampil di daftar Tinjau lapang SIPANTAS Mobile semua petugas.
-    Terpasang sendiri saat Surat Tugas dicetak, lepas saat BAP dicetak.</div>
+    Terpasang sendiri saat Surat Tugas dicetak, lepas saat BAP dicetak. Berkas yang sudah punya
+    foto tidak bisa ditandai lagi.</div>
 </div>
 <div class="grid g3" style="margin-top:.75rem">
   {bidang("Nomor berkas", "nomor_berkas", d.get("nomor_berkas"))}

@@ -4,7 +4,7 @@ import os
 import re
 import tempfile
 
-from .. import db, drive_foto
+from .. import db, drive_foto, lapang
 from . import docxgen
 from . import foto as foto_lapang
 from . import konteks
@@ -203,12 +203,13 @@ def terbitkan(k, berkas_id, jenis, pengguna_id=None):
     k.execute("INSERT INTO dokumen_terbit (berkas_id,jenis_dokumen,nomor,nama_file,dicetak_oleh) "
               "VALUES (?,?,?,?,?)", (berkas_id, jenis, nomor, nama_file, pengguna_id))
     # Surat Tugas berarti berkas akan turun ke lapangan; BAP berarti sudah selesai di sana.
-    # Surat Tugas yang dicetak ulang setelah BAP (mis. salah ketik) tidak memasang lagi.
+    # Surat Tugas yang dicetak ulang setelah BAP (mis. salah ketik) tidak memasang lagi,
+    # begitu juga berkas yang sudah berfoto.
     if jenis == "bap":
-        k.execute("UPDATE berkas SET tinjau_lapang=0 WHERE id=?", (berkas_id,))
+        lapang.lepas(k, berkas_id)
     elif jenis == "surat_tugas" and not k.execute(
             "SELECT 1 FROM dokumen_terbit WHERE berkas_id=? AND jenis_dokumen='bap'", (berkas_id,)).fetchone():
-        k.execute("UPDATE berkas SET tinjau_lapang=1 WHERE id=?", (berkas_id,))
+        lapang.pasang(k, berkas_id)
     k.commit()
     return tujuan
 

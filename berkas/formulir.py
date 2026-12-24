@@ -9,7 +9,7 @@ tanpa perlu melacak mana yang berubah.
 
 Tidak ada HTTP di sini; yang masuk hanya request.form.
 """
-from . import db, izin, util
+from . import db, izin, lapang, util
 
 _n = util.teks_atau_none
 _i = util.ke_int
@@ -26,7 +26,8 @@ def daftar(k, pengguna, semua=False):
     saring, parameter = ("", ()) if semua else izin.saringan_daftar(pengguna)
     baris = [dict(r) for r in k.execute(f"""
         SELECT b.id, b.status, b.jenis_kegiatan, b.jenis_hak_dimohon AS kode_hak,
-               b.dibuat_oleh, u.nama AS pemilik,
+               b.dibuat_oleh, u.nama AS pemilik, b.tinjau_lapang,
+               {lapang.SQL_JUMLAH_FOTO} AS n_foto,
                (SELECT nama FROM pihak WHERE berkas_id=b.id AND peran IN ('penerima_hak','pemohon')
                  ORDER BY urut LIMIT 1) AS penerima,
                (SELECT nama FROM pihak WHERE berkas_id=b.id AND peran='kuasa' LIMIT 1) AS kuasa,
@@ -43,6 +44,7 @@ def daftar(k, pengguna, semua=False):
         ORDER BY b.id DESC""", parameter)]
     for b in baris:
         b["boleh_ubah"] = izin.boleh_ubah(pengguna, b["dibuat_oleh"])
+        b["lapang"] = lapang.keadaan(b["tinjau_lapang"], b["n_foto"])
 
     terlihat = [b["id"] for b in baris]
     tanya = ",".join("?" * len(terlihat)) or "NULL"
@@ -57,7 +59,8 @@ def daftar(k, pengguna, semua=False):
     return baris, ringkas
 
 
-def saring(baris, cari="", hak="", status="", kegiatan="", kecamatan="", desa=""):
+def saring(baris, cari="", hak="", status="", kegiatan="", kecamatan="", desa="",
+           turun_lapang=""):
     """Pilih baris daftar() yang cocok dengan saringan di atas tabel.
 
     Dikerjakan di sini, bukan di SQL daftar(), supaya angka ringkasan tetap
@@ -77,6 +80,8 @@ def saring(baris, cari="", hak="", status="", kegiatan="", kecamatan="", desa=""
         if kecamatan and (b["kecamatan"] or "") != kecamatan:
             return False
         if desa and (b["desa"] or "") != desa:
+            return False
+        if turun_lapang and b["lapang"] != turun_lapang:
             return False
         if kata:
             teks = " ".join(str(x or "").lower() for x in (
@@ -122,9 +127,12 @@ def simpan(k, f, berkas_id=None, pengguna_id=None):
 
     # Centang "Akan ditinjau lapang": medan tersembunyi 0 + centang 1. Formulir
     # yang tidak membawa medan ini (salin, impor) tidak mengubah tandanya.
+    # Berkas yang sudah berfoto tidak bisa ditandai (lapang.py).
     if "tinjau_lapang" in f:
-        c.execute("UPDATE berkas SET tinjau_lapang=? WHERE id=?",
-                  (1 if "1" in f.getlist("tinjau_lapang") else 0, berkas_id))
+        if "1" in f.getlist("tinjau_lapang"):
+            lapang.pasang(c, berkas_id)
+        else:
+            lapang.lepas(c, berkas_id)
 
     # ---- pihak: ditulis ulang seluruhnya
     c.execute("DELETE FROM pihak WHERE berkas_id=?", (berkas_id,))
