@@ -127,16 +127,21 @@ def _slot_dari_frasa(c, dok, terisi):
 
 
 def _rapikan_urut(c, bid):
-    """Slot baku dulu sesuai urutan SEMUA_BAKU, sisanya menyusul apa adanya."""
-    dok = c.execute("SELECT id,kategori FROM dokumen_pendukung WHERE berkas_id=? "
+    """Slot baku dulu sesuai urutan SEMUA_BAKU, masing-masing diikuti dokumen yang
+    disisipkan setelahnya (kolom setelah); sisanya menyusul apa adanya."""
+    dok = c.execute("SELECT id,kategori,setelah FROM dokumen_pendukung WHERE berkas_id=? "
                     "ORDER BY urut, id", (bid,)).fetchall()
-    per_kategori = {}
+    per_kategori, sisipan = {}, {}
     for x in dok:
-        per_kategori.setdefault(x["kategori"], []).append(x["id"])
-    urutan = []
+        if x["kategori"] in db.KATEGORI_BAKU:
+            per_kategori.setdefault(x["kategori"], []).append(x["id"])
+        else:
+            tempat = x["setelah"] if x["setelah"] in ["awal"] + db.KATEGORI_BAKU else ""
+            sisipan.setdefault(tempat, []).append(x["id"])
+    urutan = sisipan.get("awal", [])
     for kategori, _, _, _ in db.SEMUA_BAKU:
-        urutan += per_kategori.get(kategori, [])
-    urutan += [x["id"] for x in dok if x["kategori"] not in db.KATEGORI_BAKU]
+        urutan += per_kategori.get(kategori, []) + sisipan.get(kategori, [])
+    urutan += sisipan.get("", [])
     for i, did in enumerate(urutan):
         c.execute("UPDATE dokumen_pendukung SET urut=? WHERE id=?", (i, did))
 

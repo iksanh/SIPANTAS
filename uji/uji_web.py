@@ -465,6 +465,83 @@ class Berkas(Dasar):
         self.assertEqual(r, [(slot, "Bekas tambahan", "Fotokopi"),
                              ("tambahan", "Bekas slot", "Salinan")])
 
+    def _simpan_sisipan(self, c, bid, hak, setelah):
+        """Simpan dua slot terisi dan satu baris per nilai `setelah`."""
+        return c.post(f"/berkas/{bid}", data={
+            "status": "draf", "jenis_kegiatan": "baru", "jenis_hak_dimohon": hak,
+            "penerima_nama": "Contoh Pindah",
+            "baku_permohonan": "Slot permohonan", "baku_pernyataan": "Slot pernyataan",
+            "dokumen_uraian": [f"Baris {i}" for i in range(len(setelah))],
+            "dokumen_keaslian": ["Fotokopi"] * len(setelah),
+            "dokumen_kategori": ["alas_hak"] * len(setelah),
+            "dokumen_setelah": setelah})
+
+    def _isi_dokumen_urut(self, bid):
+        k = db.sambung()
+        try:
+            return [tuple(x) for x in k.execute(
+                "SELECT uraian, kategori, setelah FROM dokumen_pendukung "
+                "WHERE berkas_id=? ORDER BY urut", (bid,)).fetchall()]
+        finally:
+            k.close()
+
+    def test_dokumen_bisa_disisipkan_di_antara_slot_baku(self):
+        """Sisipan tersimpan di antara slot tanpa mengganggu isinya, tampil di
+        tempat yang sama saat dibuka lagi, juga bila slot di dekatnya kosong."""
+        c = self.klien(masuk=True)
+        bid = self._berkas_dokumen(c, "HM")
+        self._simpan_sisipan(c, bid, "HM", ["permohonan", "", "awal", "permohonan", "kuasa"])
+        self.assertEqual(self._isi_dokumen_urut(bid), [
+            ("Baris 2", "alas_hak", "awal"),
+            ("Slot permohonan", "permohonan", None),
+            ("Baris 0", "alas_hak", "permohonan"),
+            ("Baris 3", "alas_hak", "permohonan"),
+            ("Slot pernyataan", "pernyataan", None),
+            ("Baris 4", "alas_hak", "kuasa"),       # slot kuasa sendiri kosong
+            ("Baris 1", "alas_hak", "")])
+        isi = c.get(f"/berkas/{bid}").get_data(as_text=True)
+        batas = isi.index('data-salin-kartu="dokumen"')
+        kartu = isi[isi.index('data-salin-kartu="baku"'):batas]
+        urut = re.findall(r'data-slot-baku="([^"]+)"|>(Baris \d)<', kartu)
+        urut = [a or b for a, b in urut]
+        self.assertEqual(urut[:5], ["Baris 2", "permohonan", "Baris 0", "Baris 3", "sppf"])
+        self.assertEqual(urut[-2:], ["kuasa", "Baris 4"])
+        self.assertIn(">Baris 1<", isi[batas:])
+        self.assertNotIn(">Baris 0<", isi[batas:])
+        # Urutan cetak DATA PENDUKUNG = urutan di layar.
+        from berkas.dokumen import konteks
+        k = db.sambung()
+        try:
+            cetak = [x["uraian"] for x in konteks.bangun(k, int(bid))[0]["dokumen"]]
+        finally:
+            k.close()
+        self.assertEqual(cetak, ["Fotokopi Baris 2", "Asli Slot permohonan",
+                                 "Fotokopi Baris 0", "Fotokopi Baris 3",
+                                 "Asli Slot pernyataan", "Fotokopi Baris 4",
+                                 "Fotokopi Baris 1"])
+
+    def test_sisipan_pada_slot_yang_tidak_berlaku_jadi_dokumen_tambahan(self):
+        """Slot khusus wakaf tidak ada di Hak Milik: sisipannya tidak boleh hilang."""
+        c = self.klien(masuk=True)
+        bid = self._berkas_dokumen(c, "HM")
+        self._simpan_sisipan(c, bid, "HM", ["bersedia_diaudit", "ngawur"])
+        self.assertEqual(self._isi_dokumen_urut(bid)[2:],
+                         [("Baris 0", "alas_hak", ""), ("Baris 1", "alas_hak", "")])
+
+    def test_rapikan_urut_mempertahankan_sisipan(self):
+        from berkas.perkakas import perbaiki_dokumen
+        c = self.klien(masuk=True)
+        bid = self._berkas_dokumen(c, "HM")
+        self._simpan_sisipan(c, bid, "HM", ["awal", "permohonan", ""])
+        sebelum = self._isi_dokumen_urut(bid)
+        k = db.sambung()
+        try:
+            perbaiki_dokumen._rapikan_urut(k.cursor(), int(bid))
+            k.commit()
+        finally:
+            k.close()
+        self.assertEqual(self._isi_dokumen_urut(bid), sebelum)
+
     def test_tab_dokumen_punya_kotak_cocokkan_dokumen_fisik(self):
         """Satu kotak cari di tab Dokumen menyaring kartu Dokumen baku dan
         Dokumen tambahan & alas hak sekaligus (app.js pasangCekDokumen), dan

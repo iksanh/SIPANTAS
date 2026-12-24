@@ -230,10 +230,35 @@ def simpan(k, f, berkas_id=None, pengguna_id=None):
     else:
         c.execute("DELETE FROM hak_asal WHERE berkas_id=?", (berkas_id,))
 
-    # ---- dokumen pendukung: slot baku dulu (urutannya tetap), baru sisanya
+    # ---- dokumen pendukung: slot baku (urutannya tetap) dengan sisipan di sela-selanya,
+    # baru sisanya. `urut` = urutan cetak DATA PENDUKUNG.
     c.execute("DELETE FROM dokumen_pendukung WHERE berkas_id=?", (berkas_id,))
     n = 0
-    for kategori, _, _, _ in db.dokumen_baku(satu("jenis_hak_dimohon")):
+    slot_baku = db.dokumen_baku(satu("jenis_hak_dimohon"))
+    tempat = {"awal"} | {x[0] for x in slot_baku}
+    bebas = {}                                    # setelah -> [(uraian, keaslian, kategori)]
+    du, dk, dg, ds = (banyak("dokumen_uraian"), banyak("dokumen_keaslian"),
+                      banyak("dokumen_kategori"), banyak("dokumen_setelah"))
+    for i, u in enumerate(du):
+        if u:
+            kategori = (dg[i] if i < len(dg) else "") or "tambahan"
+            if kategori in db.KATEGORI_BAKU:      # slot baku hanya diisi lewat isiannya sendiri
+                kategori = "tambahan"
+            setelah = ds[i] if i < len(ds) else ""
+            if setelah not in tempat:             # mis. jenis haknya diganti: jangan sampai hilang
+                setelah = ""
+            bebas.setdefault(setelah, []).append((u, dk[i] if i < len(dk) else "", kategori))
+
+    def simpan_bebas(setelah, n):
+        for u, keaslian, kategori in bebas.get(setelah, []):
+            c.execute("INSERT INTO dokumen_pendukung (berkas_id,urut,kategori,uraian,keaslian,"
+                      "setelah) VALUES (?,?,?,?,?,?)",
+                      (berkas_id, n, kategori, u, keaslian, setelah))
+            n += 1
+        return n
+
+    n = simpan_bebas("awal", n)
+    for kategori, _, _, _ in slot_baku:
         u = satu("baku_" + kategori)
         # Akta Ikrar Wakaf dan Pengesahan Nazhir diisi per unsur; uraiannya boleh kosong
         # (disusun konteks.py), jenis akta saja belum berarti suratnya ada
@@ -246,16 +271,8 @@ def simpan(k, f, berkas_id=None, pengguna_id=None):
                       (berkas_id, n, kategori, u or "", satu("baku_asli_" + kategori) or "",
                        *(rincian.get(x) for x in db.KOLOM_RINCIAN)))
             n += 1
-    du, dk, dg = banyak("dokumen_uraian"), banyak("dokumen_keaslian"), banyak("dokumen_kategori")
-    for i, u in enumerate(du):
-        if u:
-            kategori = (dg[i] if i < len(dg) else "") or "tambahan"
-            if kategori in db.KATEGORI_BAKU:      # slot baku hanya diisi lewat isiannya sendiri
-                kategori = "tambahan"
-            c.execute("INSERT INTO dokumen_pendukung (berkas_id,urut,kategori,uraian,keaslian) "
-                      "VALUES (?,?,?,?,?)",
-                      (berkas_id, n, kategori, u, dk[i] if i < len(dk) else ""))
-            n += 1
+        n = simpan_bebas(kategori, n)
+    simpan_bebas("", n)
 
     # ---- pemeriksaan
     c.execute(db.upsert(

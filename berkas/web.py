@@ -806,7 +806,7 @@ KATEGORI_BEBAS = [("tambahan", "Dokumen tambahan"), ("alas_hak", "Bukti alas hak
 
 
 # Jalan lain selain menyeret untuk memindah isi antara Dokumen baku dan Dokumen
-# tambahan (app.js pasangPindahDokumen): papan ketik, HP, dan tujuan yang jauh.
+# tambahan (app.js pindahDokumen): papan ketik, HP, dan tujuan yang jauh.
 TOMBOL_PINDAH = ('<button type="button" class="btn kecil" data-pindah-dokumen '
                  'title="Pindahkan ke…" aria-label="Pindahkan dokumen ini ke…" '
                  'aria-haspopup="menu">⇄</button>')
@@ -817,8 +817,16 @@ def _isi_dokumen(d=None):
     return (f'<div class="grid g2">'
             f'{pilih("dokumen_keaslian", KEASLIAN, d.get("keaslian"))}'
             f'{pilih("dokumen_kategori", KATEGORI_BEBAS, d.get("kategori") or "tambahan")}</div>'
+            f'<input type="hidden" name="dokumen_setelah" value="{e(d.get("setelah"))}">'
             f'<textarea name="dokumen_uraian" rows="2" placeholder="Uraian dokumen">'
             f'{e(d.get("uraian"))}</textarea>')
+
+
+def _tempat_sisipan(x, slot_tampil):
+    """Slot baku yang diikuti dokumen `x` di kartu Dokumen baku ('awal' = sebelum
+    slot pertama), atau "" bila tempatnya di kartu Dokumen tambahan."""
+    setelah = x.get("setelah") or ""
+    return setelah if setelah == "awal" or setelah in slot_tampil else ""
 
 
 # Dikosongkan = tercetak "Asli", ikut kebiasaan naskah Data Pendukung.
@@ -832,12 +840,24 @@ def _isian_baku(d, otomatis):
     muncul pada berkas jenis hak itu.
 
     data-slot-baku menandai slot yang isinya bisa dipindah atau ditukar dengan
-    dokumen lain (app.js pasangPindahDokumen); kalimat telaah tidak ditandai."""
-    punya = {}
+    dokumen lain (app.js pindahDokumen); kalimat telaah tidak ditandai. Dokumen
+    yang disisipkan di antara slot tampil sebagai .baris biasa di tempatnya."""
+    slot = db.dokumen_baku(d.get("jenis_hak_dimohon"))
+    slot_tampil = {x[0] for x in slot}
+    punya, sisipan = {}, {}
     for x in d["dokumen"]:
         punya.setdefault(x["kategori"] or "", x)
-    blok = []
-    for kategori, label, kolom, petunjuk in db.dokumen_baku(d.get("jenis_hak_dimohon")):
+        if (x["kategori"] or "") not in slot_tampil:
+            sisipan.setdefault(_tempat_sisipan(x, slot_tampil), []).append(x)
+
+    def sisip(tempat):
+        return [_baris_dinamis("dokumen", "", _isi_dokumen(x), TOMBOL_PINDAH)
+                for x in sisipan.get(tempat, [])]
+
+    blok = sisip("awal")
+    for i, (kategori, label, kolom, petunjuk) in enumerate(slot):
+        if i:
+            blok += sisip(slot[i - 1][0])
         x = punya.get(kategori, {})
         ket = petunjuk + (" · " if petunjuk else "") + f"kolom Excel «{kolom}»"
         if kategori in db.RINCIAN_BAKU:
@@ -847,11 +867,12 @@ def _isian_baku(d, otomatis):
             f'<div class="baku" data-slot-baku="{kategori}"><div class="baku-kepala">'
             f'<label for="f_baku_{kategori}">{e(label)}</label>'
             f'<button type="button" class="pegang" tabindex="-1" aria-hidden="true" '
-            f'title="Seret isinya ke slot lain atau ke Dokumen tambahan">{ikon("pegang")}</button>{TOMBOL_PINDAH}'
+            f'title="Seret isinya ke slot kosong, ke sela slot lain, atau ke Dokumen tambahan">{ikon("pegang")}</button>{TOMBOL_PINDAH}'
             f'{pilih("baku_asli_" + kategori, KEASLIAN, x.get("keaslian"))}</div>'
             f'<textarea id="f_baku_{kategori}" name="baku_{kategori}" rows="2" '
             f'placeholder="Kosongkan bila surat ini tidak ada">{e(x.get("uraian"))}</textarea>'
             f'<div class="petunjuk">{e(ket)}</div></div>')
+    blok += sisip(slot[-1][0])
     for kolom, label, kolom_xl, petunjuk in db.URAIAN_BAKU:
         blok.append(
             f'<div class="baku"><label for="f_{kolom}">{e(label)}</label>'
@@ -1480,12 +1501,14 @@ sendiri. Baris terakhir otomatis berakhir dengan titik.</div>
             f'<div class="petunjuk">{e(s["dasar"])}</div></span></li>')
     otomatis = konteks.kalimat_otomatis(d)
     slot_tampil = {x[0] for x in db.dokumen_baku(d.get("jenis_hak_dimohon"))}
-    sisa = [x for x in d["dokumen"] if (x["kategori"] or "") not in slot_tampil]
+    sisa = [x for x in d["dokumen"] if (x["kategori"] or "") not in slot_tampil
+            and not _tempat_sisipan(x, slot_tampil)]
     unggah_dok = "" if baru or not boleh_ubah else _panel_unggah(d, baru=False)
     p_dok = unggah_dok + _bilah_cek_dokumen(boleh_ubah) + f"""{ks('baku', 'Dokumen baku', pilih='slot')}<div class="badan">
 <p class="petunjuk">Satu kesatuan dengan formulir permohonan: slotnya tetap, tinggal diisi.
-Yang dikosongkan tidak ikut tercetak. Salah tempat? Seret <b>⠿</b> atau tekan <b>⇄</b> untuk
-memindahkan isinya ke slot lain atau ke Dokumen tambahan; slot yang sudah terisi bertukar isi.</p>
+Yang dikosongkan tidak ikut tercetak. Seret <b>⠿</b> atau tekan <b>⇄</b> untuk memindahkan
+dokumen ke slot kosong, menyisipkannya di antara dua slot, atau ke Dokumen tambahan. Slot yang
+sudah terisi tidak terganggu.</p>
 {_isian_baku(d, otomatis)}
 </div></div>
 

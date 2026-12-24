@@ -269,7 +269,10 @@ CREATE TABLE IF NOT EXISTS dokumen_pendukung (
   keaslian TEXT DEFAULT 'Asli',
   -- rincian surat yang kalimat SK-nya berformat tetap (lihat RINCIAN_BAKU)
   jenis TEXT, nomor TEXT, tanggal TEXT, pejabat TEXT, wilayah_pejabat TEXT,
-  luas TEXT                                   -- luas tanah yang disebut suratnya (m²)
+  luas TEXT,                                  -- luas tanah yang disebut suratnya (m²)
+  -- tempat dokumen tambahan di formulir: kosong = kartu Dokumen tambahan, 'awal' =
+  -- sebelum slot baku pertama, selain itu kategori slot baku yang diikutinya
+  setelah TEXT
 );
 CREATE TABLE IF NOT EXISTS pemeriksaan (
   berkas_id INTEGER PRIMARY KEY REFERENCES berkas(id) ON DELETE CASCADE,
@@ -1147,6 +1150,7 @@ def migrasi(k):
         _tambah_kolom(k, "bidang_tanah", kolom)
     for kolom in KOLOM_RINCIAN:
         _tambah_kolom(k, "dokumen_pendukung", kolom)
+    _tambah_kolom(k, "dokumen_pendukung", "setelah")
     _tambah_kolom(k, "ref_jenis_hak", "kode_sk")
     _tambah_kolom(k, "ref_jenis_hak", "varian_template", "TEXT NOT NULL DEFAULT ''")
     # Kode nomor SK dan varian template baru ditambahkan bersama tata naskah wakaf;
