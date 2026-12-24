@@ -72,6 +72,12 @@ def hapus(k, token):
         k.commit()
 
 
+def cabut_semua(k, pengguna_id):
+    """Keluarkan pengguna ini dari semua perambannya. Commit di pemanggil,
+    supaya sah bersama perubahan yang menyebabkannya."""
+    k.execute("DELETE FROM sesi WHERE pengguna_id=?", (pengguna_id,))
+
+
 def pasang_kuki(jawaban, token):
     jawaban.set_cookie(NAMA_KUKI, token, max_age=UMUR_JAM * 3600, path="/",
                        httponly=True, samesite="Lax", secure=LEWAT_HTTPS)

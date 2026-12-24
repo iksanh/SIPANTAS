@@ -141,6 +141,18 @@ class Hp(uji_web.Dasar):
         self.sql("UPDATE pengguna SET sandi_hash=? WHERE username='budi'", db.hash_sandi("baru"))
         self.assertEqual(self.akun(token).status_code, 401)
 
+    def test_reset_oleh_admin_mematikan_token_dan_membuka_jeda(self):
+        token = self.masuk().json["token"]
+        for _ in range(token_hp.MAKS_SALAH):
+            self.masuk("salah")
+        self.assertEqual(self.masuk().status_code, 429)
+        uid = self.sql("SELECT id FROM pengguna WHERE username='budi'")[0]["id"]
+        self.klien(masuk=True).post("/pengguna/sandi",
+                                    data={"id": uid, "sandi": "sandibaru9"})
+        self.assertEqual(self.sql("SELECT * FROM token_hp WHERE pengguna_id=?", uid), [])
+        self.assertEqual(self.akun(token).status_code, 401)
+        self.assertEqual(self.masuk("sandibaru9").status_code, 200)
+
     # ------------------------------------------------------------ keluar
     def test_keluar_hanya_mematikan_token_itu(self):
         a, b = self.masuk().json["token"], self.masuk().json["token"]

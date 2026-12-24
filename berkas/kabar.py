@@ -26,6 +26,11 @@ PESAN = {
     "sandi_salah": ("galat", "<b>Kata sandi lama salah.</b>"),
     "pengguna": ("baik", "<b>Pengguna ditambahkan.</b>"),
     "pengguna_ada": ("galat", "<b>Username sudah dipakai.</b>"),
+    "reset_pendek": ("galat", "<b>Kata sandi belum direset.</b> Kata sandi baru minimal "
+                              "8 karakter."),
+    "reset_sendiri": ("galat", "<b>Ini akun Anda sendiri.</b> Pakai kartu \"Ubah kata "
+                               "sandi saya\"."),
+    "reset_tak_ada": ("galat", "<b>Pengguna tidak ditemukan.</b>"),
     "peran": ("baik", "<b>Peran diubah.</b> Berlaku saat pengguna itu memuat halaman "
                       "berikutnya."),
     "peran_salah": ("galat", "<b>Peran tidak dikenal.</b>"),

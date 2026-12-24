@@ -7,9 +7,11 @@ Kata sandi disimpan sebagai PBKDF2-SHA256 200.000 putaran (lihat db.py), dan
 sesinya satu baris di tabel `sesi` — bukan kuki bertanda tangan, supaya bisa
 dicabut dari sisi server.
 """
+from urllib.parse import quote
+
 from flask import Blueprint, g, redirect, request
 
-from .. import db, izin, sesi, web
+from .. import db, izin, kabar, sesi, token_hp, web
 from ..util import ke_int
 
 bp = Blueprint("auth", __name__)
@@ -70,6 +72,38 @@ def ubah_peran():
     g.k.execute("UPDATE pengguna SET peran=? WHERE id=?", (peran, uid))
     g.k.commit()
     return redirect("/pengaturan?pesan=peran#p-pengguna", 303)
+
+
+@bp.post("/pengguna/sandi")
+@izin.perlu_admin
+def reset_sandi():
+    """Admin memberi kata sandi baru untuk petugas yang lupa.
+
+    Semua sesi web dan token HP-nya ikut dicabut: siapa pun yang sedang memakai
+    akun itu dengan sandi lama harus masuk lagi. Akun sendiri tidak lewat sini,
+    karena menggantinya wajib menyebut sandi lama (lihat ubah_sandi).
+    """
+    def tolak(kode):
+        return redirect(f"/pengaturan?pesan={kode}#p-pengguna", 303)
+
+    uid = ke_int(request.form.get("id"))
+    sandi = request.form.get("sandi") or ""
+    if uid == g.pengguna["id"]:
+        return tolak("reset_sendiri")
+    r = uid and g.k.execute("SELECT nama,username FROM pengguna WHERE id=?",
+                            (uid,)).fetchone()
+    if not r:
+        return tolak("reset_tak_ada")
+    if len(sandi.strip()) < web.MIN_SANDI_RESET:
+        return tolak("reset_pendek")
+    g.k.execute("UPDATE pengguna SET sandi_hash=? WHERE id=?", (db.hash_sandi(sandi), uid))
+    sesi.cabut_semua(g.k, uid)
+    token_hp.cabut_semua(g.k, uid)
+    g.k.commit()
+    token_hp.catat_berhasil(r["username"])     # buka jeda "salah 5 kali" di HP
+    return redirect(kabar.ke("/pengaturan#p-pengguna", "baik=" + quote(
+        f"Kata sandi {r['nama']} direset. Sampaikan kata sandi barunya; "
+        "ia harus masuk lagi di web dan di HP.")), 303)
 
 
 @bp.post("/pengguna")

@@ -65,6 +65,11 @@ def hapus(k, token):
         k.commit()
 
 
+def cabut_semua(k, pengguna_id):
+    """Keluarkan pengguna ini dari semua HP-nya. Commit di pemanggil."""
+    k.execute("DELETE FROM token_hp WHERE pengguna_id=?", (pengguna_id,))
+
+
 # ------------------------------------------------------------ pembatasan
 # Di memori saja: aplikasinya satu proses (lihat wsgi.py). Nyala ulang
 # mengosongkan hitungan, dan itu tidak apa-apa.

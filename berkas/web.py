@@ -3963,6 +3963,26 @@ def _pilih_peran(u, saya):
             f'<button class="btn kecil">Ubah</button></form>')
 
 
+# Dipakai juga rute/auth.py; kalimat penolakannya ada di kabar.py.
+MIN_SANDI_RESET = 8
+
+
+def _reset_sandi(u, saya):
+    """Kata sandi baru untuk petugas yang lupa. Isiannya sengaja terbaca:
+    admin harus menyampaikannya, jadi salah ketik harus kelihatan."""
+    if u["id"] == saya["id"]:
+        return '<span class="petunjuk">pakai kartu di atas</span>'
+    tanya = (f"Reset kata sandi {u['nama']}? Ia akan keluar dari web dan HP, lalu "
+             "harus masuk lagi dengan kata sandi baru.")
+    return (f'<form method="post" action="/pengguna/sandi" class="simpan-baris">'
+            f'<input type="hidden" name="id" value="{u["id"]}">'
+            f'<input type="text" id="reset_{u["id"]}" name="sandi" required '
+            f'minlength="{MIN_SANDI_RESET}" autocomplete="off" spellcheck="false" '
+            f'autocapitalize="none" placeholder="min. {MIN_SANDI_RESET} karakter" '
+            f'aria-label="Kata sandi baru untuk {e(u["nama"])}">'
+            f'<button class="btn kecil" data-konfirmasi="{e(tanya)}">Reset</button></form>')
+
+
 def _pengaturan_petugas(pengguna, pesan=None):
     """Petugas hanya perlu satu hal di halaman ini: mengganti kata sandinya."""
     isi = f"""<div class="judul"><div><h1>Pengaturan</h1>
@@ -4027,6 +4047,7 @@ def halaman_pengaturan(pengguna, peng, daftar_pengguna, pesan=None, ringkas_simp
     baris_p = "".join(
         f'<tr><td>{e(u["nama"])}</td><td class="nomor">{e(u["username"])}</td>'
         f'<td>{_pilih_peran(u, pengguna)}</td>'
+        f'<td>{_reset_sandi(u, pengguna)}</td>'
         f'<td class="petunjuk">{e(u["dibuat"])}</td></tr>' for u in daftar_pengguna)
     isi_peng = "".join(
         bidang(kunci.replace("_", " ").title(), f"set_{kunci}", nilai,
@@ -4051,7 +4072,7 @@ dokumen. Yang diubah di sini langsung ikut pada dokumen yang dicetak berikutnya.
 <span class="petunjuk" style="font-weight:400">{len(daftar_pengguna)} akun</span></h2>
 <div class="badan rapat"><div class="tabel-bungkus">
 <table><thead><tr><th>Nama</th><th>Username</th><th style="width:16rem">Peran</th>
-<th>Dibuat</th></tr></thead>
+<th style="width:18rem">Reset kata sandi</th><th>Dibuat</th></tr></thead>
 <tbody>{baris_p}</tbody></table></div></div></div>
 
 <div class="kartu"><h2>Tambah pengguna</h2><div class="badan">

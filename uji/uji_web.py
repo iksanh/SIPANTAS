@@ -19,7 +19,7 @@ from flask.testing import FlaskClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from berkas import db                                                 # noqa: E402
+from berkas import db, jalur, kabar                                  # noqa: E402
 from berkas.dokumen import templat                                     # noqa: E402
 
 
@@ -256,6 +256,93 @@ class Pengguna(Dasar):
         j = self.klien(masuk=True).post("/pengguna", data={"nama": "", "username": "x",
                                                            "sandi": "y"})
         self.assertEqual(j.headers["Location"], "/pengaturan")
+
+    # ----- reset kata sandi oleh admin
+    def akun(self, username, sandi="rahasia123"):
+        """Buat petugas; kembalikan (id, klien yang sudah masuk sebagai dia)."""
+        self.klien(masuk=True).post("/pengguna", data={
+            "nama": username.title(), "username": username, "sandi": sandi})
+        c = self.klien()
+        self.assertEqual(self.coba_masuk(c, username, sandi), 303)
+        k = db.sambung()
+        try:
+            uid = k.execute("SELECT id FROM pengguna WHERE username=?",
+                            (username,)).fetchone()["id"]
+        finally:
+            k.close()
+        return uid, c
+
+    def coba_masuk(self, c, username, sandi):
+        kode = c.post("/masuk", data={"username": username, "sandi": sandi}).status_code
+        if kode == 303:
+            c.segarkan()
+        return kode
+
+    def test_admin_mereset_sandi_petugas(self):
+        uid, _ = self.akun("lupa1")
+        j = self.klien(masuk=True).post("/pengguna/sandi",
+                                        data={"id": uid, "sandi": "sandibaru9"})
+        self.assertEqual(j.status_code, 303)
+        self.assertIn("baik=", j.headers["Location"])
+        self.assertIn("Lupa1", j.headers["Location"])
+        self.assertNotIn("sandibaru9", j.headers["Location"], "sandi bocor ke alamat")
+        self.assertEqual(self.coba_masuk(self.klien(), "lupa1", "rahasia123"), 401)
+        self.assertEqual(self.coba_masuk(self.klien(), "lupa1", "sandibaru9"), 303)
+
+    def test_reset_sandi_hanya_mengeluarkan_petugas_itu(self):
+        uid, c = self.akun("lupa2")
+        _, lain = self.akun("tetap2")
+        admin = self.klien(masuk=True)
+        admin.post("/pengguna/sandi", data={"id": uid, "sandi": "sandibaru9"})
+        self.assertEqual(c.get("/berkas").headers.get("Location"), "/masuk")
+        self.assertEqual(lain.get("/berkas").status_code, 200)
+        self.assertEqual(admin.get("/berkas").status_code, 200)
+
+    def test_reset_sandi_terlalu_pendek_ditolak(self):
+        uid, c = self.akun("lupa3")
+        for sandi in ("", "1234567", " " * 10):
+            j = self.klien(masuk=True).post("/pengguna/sandi",
+                                            data={"id": uid, "sandi": sandi})
+            self.assertEqual(j.headers["Location"],
+                             "/pengaturan?pesan=reset_pendek#p-pengguna")
+        self.assertEqual(c.get("/berkas").status_code, 200, "sesinya ikut dicabut")
+        self.assertEqual(self.coba_masuk(self.klien(), "lupa3", "rahasia123"), 303)
+
+    def test_reset_sandi_sendiri_atau_akun_tak_ada_ditolak(self):
+        c = self.klien(masuk=True)
+        for uid, kode in ((1, "reset_sendiri"), (99999, "reset_tak_ada"),
+                          ("abc", "reset_tak_ada")):
+            j = c.post("/pengguna/sandi", data={"id": uid, "sandi": "sandibaru9"})
+            self.assertEqual(j.headers["Location"],
+                             f"/pengaturan?pesan={kode}#p-pengguna")
+            self.assertIsNotNone(kabar.PESAN.get(kode))
+        self.assertEqual(self.coba_masuk(self.klien(), "admin", "admin123"), 303)
+
+    def test_petugas_tidak_bisa_mereset_sandi_orang(self):
+        _, c = self.akun("nakal4")
+        uid, _ = self.akun("korban4")
+        for sasaran in (1, uid):
+            j = c.post("/pengguna/sandi", data={"id": sasaran, "sandi": "sandibaru9"})
+            self.assertEqual(j.status_code, 303)
+            self.assertIn("galat=", j.headers["Location"])
+        self.assertEqual(self.coba_masuk(self.klien(), "admin", "admin123"), 303)
+        self.assertEqual(self.coba_masuk(self.klien(), "korban4", "rahasia123"), 303)
+
+    def test_kabar_di_atas_tab_tidak_terlewati_jangkar(self):
+        # #p-pengguna menggulir ke panelnya; tanpa aturan ini kabarnya, yang
+        # berada di atas bilah tab, terlempar keluar layar.
+        isi = self.klien(masuk=True).get("/pengaturan?pesan=peran").get_data(as_text=True)
+        self.assertRegex(isi, r'<main[^>]*><div class="pesan baik">')
+        self.assertIn('<div class="panel" id="p-pengguna">', isi)
+        with open(os.path.join(jalur.STATIS, "style.css"), encoding="utf-8") as f:
+            self.assertRegex(f.read(), r"main:has\(>\s*\.pesan\) \.panel:target\{scroll-margin-top:")
+
+    def test_tombol_reset_hanya_di_baris_orang_lain(self):
+        uid, c = self.akun("lupa5")
+        isi = self.klien(masuk=True).get("/pengaturan").get_data(as_text=True)
+        self.assertIn(f'id="reset_{uid}"', isi)
+        self.assertNotIn('id="reset_1"', isi)
+        self.assertNotIn("/pengguna/sandi", c.get("/pengaturan").get_data(as_text=True))
 
 
 class Berkas(Dasar):
