@@ -2483,8 +2483,9 @@
           /* saran yang ditolak tanpa beda spasi tidak punya baris di tabel */
           var ditolak = j.isian.filter(function (h) { return h.status === "tolak"; }).length -
             ubah.filter(function (u) { return u.status === "tolak"; }).length;
-          var ket = ditolak ? ditolak + " saran AI ditolak otomatis karena mengubah nama, nomor, atau tanggal. Isiannya tetap." : "";
-          tampilkan(ubah, ket || "Tidak ada yang perlu diperbaiki.");
+          var ket = ditolak ? ditolak + " saran AI ditolak otomatis karena mengubah nama, nomor, atau tanggal. Isiannya tetap. " : "";
+          if (j.hemat) ket += j.hemat + " isian sudah pernah diperiksa, jadi tidak dikirim lagi ke AI.";
+          tampilkan(ubah, (ditolak ? "" : "Tidak ada yang perlu diperbaiki. ") + ket);
           if (ket && ubah.length) wadah.insertAdjacentHTML("afterbegin", '<p class="petunjuk">' + ket + "</p>");
         }, function (ex) {
           /* pratinjau dibuat ulang supaya kata yang ditutup petugas tetap tertutup */

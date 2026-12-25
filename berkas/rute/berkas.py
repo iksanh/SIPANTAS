@@ -11,7 +11,8 @@ import urllib.parse as up
 
 from flask import Blueprint, abort, g, jsonify, redirect, request
 
-from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, lapang, pbt, redaksi, redaksi_ai, referensi,
+from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, lapang, pbt, redaksi, redaksi_ai,
+               redaksi_ingat, referensi,
                riwayat_teks, samaran, unggah, web)
 from ..dokumen import foto, konteks, risalah_kolektif, sk_kolektif, terbitkan
 from ..util import ke_int
@@ -127,13 +128,14 @@ def urai_riwayat():
     return jsonify(riwayat_teks.urai(teks))
 
 
-def _samarkan_kiriman():
-    """Isian formulir -> (teks rapi, bagian tersamar, peta kode, galat).
+def _samarkan_kiriman(isian=None):
+    """Isian formulir (atau `isian`, memakai data pihak yang sama) -> (teks rapi, bagian tersamar, peta kode, galat).
 
     Dipakai pratinjau maupun pengiriman, supaya yang dikirim ke AI mustahil
     berbeda dari yang dilihat petugas."""
     f = request.form
-    isian = f.getlist("isian")
+    if isian is None:
+        isian = f.getlist("isian")
     nama, lain, buka, tutup = (f.getlist(x) for x in
                                ("kenal_nama", "kenal_lain", "buka", "tutup"))
     if sum(map(len, isian)) > redaksi.BATAS_TEKS:
@@ -176,37 +178,53 @@ def periksa_redaksi():
     """Kirim teks tersamar ke AI dan kembalikan usulannya dengan data asli.
 
     `tanda` dari pratinjau harus cocok; kalau tidak, isiannya sudah berubah
-    sejak dilihat petugas dan tidak ada yang dikirim. Tidak menulis ke basis data."""
+    sejak dilihat petugas dan tidak ada yang dikirim. Isian yang sudah pernah
+    diperiksa memakai hasil lama (redaksi_ingat.py), tidak dikirim lagi."""
     if not redaksi.ai_siap():
         return jsonify({"galat": "Pemeriksaan dengan AI belum diaktifkan."}), 404
     rapi, bagian, peta, galat = _samarkan_kiriman()
     if galat:
         return jsonify({"galat": galat}), 413
     kiriman = [samaran.gabung(b) for b in bagian]
-    n = sum(1 for t in kiriman if t.strip())
-    if not n:
+    if not any(t.strip() for t in kiriman):
         return jsonify({"galat": "Belum ada isian yang bisa diperiksa."}), 422
     if samaran.tanda(kiriman) != request.form.get("tanda"):
         return jsonify({"galat": "Isian berubah sejak pratinjau. Periksa lagi teksnya."}), 409
-    if not _JATAH_AI.acquire(blocking=False):
-        return jsonify({"galat": "AI sedang dipakai petugas lain. Coba lagi sebentar lagi."}), 503
+    kenal = redaksi_ingat.cari(g.k, kiriman)
+    baru = ["" if i in kenal else t for i, t in enumerate(kiriman)]
+    n = sum(1 for t in baru if t.strip())
     catatan = f"redaksi-ai pengguna={g.pengguna['id']} isian={n}"
-    try:
-        usulan, token = redaksi_ai.perbaiki(kiriman)
-    except redaksi_ai.Galat as ex:
-        print(f"{catatan} galat={ex.jenis}", flush=True)
-        return jsonify({"galat": str(ex)}), 502
-    finally:
-        _JATAH_AI.release()
-    print(f"{catatan} masuk={token['masuk']} keluar={token['keluar']}", flush=True)
+    usulan, token = {}, {"masuk": 0, "keluar": 0}
+    if n:
+        if not _JATAH_AI.acquire(blocking=False):
+            return jsonify({"galat": "AI sedang dipakai petugas lain. "
+                                     "Coba lagi sebentar lagi."}), 503
+        try:
+            usulan, token = redaksi_ai.perbaiki(baru)
+        except redaksi_ai.Galat as ex:
+            print(f"{catatan} galat={ex.jenis}", flush=True)
+            return jsonify({"galat": str(ex)}), 502
+        finally:
+            _JATAH_AI.release()
+    print(f"{catatan} masuk={token['masuk']} keluar={token['keluar']} hemat={len(kenal)}",
+          flush=True)
 
-    hasil = []
+    hasil, ingat = [], []
     for i, asal in enumerate(kiriman):
-        jawab = usulan.get(i, asal)
+        jawab = kenal.get(i, usulan.get(i, asal))
         status = redaksi.periksa_jawaban(asal, jawab) if jawab != asal else "baik"
         hasil.append({"nomor": i, "status": status,
                       "baru": rapi[i] if status == "tolak" else samaran.kembalikan(jawab, peta)})
-    return jsonify({"isian": hasil})
+        if baru[i].strip() and status != "tolak":
+            ingat.append((asal, jawab))
+    if ingat:
+        # Hasil yang nanti diterapkan petugas juga dianggap sudah diperiksa. Disamarkan
+        # ulang dulu, karena begitulah bentuknya saat diperiksa lagi.
+        _, bagian, _, _ = _samarkan_kiriman([h["baru"] for h in hasil])
+        jadi = [samaran.gabung(b) for b in bagian or []]
+        redaksi_ingat.simpan(g.k, [(t, t) for t, b, h in zip(jadi, baru, hasil)
+                                   if b.strip() and h["status"] != "tolak"] + ingat)
+    return jsonify({"isian": hasil, "hemat": len(kenal)})
 
 
 # -------------------------------------------------- Risalah & SK kolektif

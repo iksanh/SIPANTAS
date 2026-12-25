@@ -19,7 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from berkas import redaksi, redaksi_ai, samaran                       # noqa: E402
+from berkas import db, redaksi, redaksi_ai, samaran                       # noqa: E402
 from uji.uji_web import Dasar as DasarWeb                             # noqa: E402
 
 ASAL = "Tanah di beli oleh [NAMA_1] dari [NAMA_2] tgl [TANGGAL_1], tidak dalam sengketa"
@@ -211,6 +211,10 @@ class UjiRute(DasarWeb):
         p.start()
         self.addCleanup(p.stop)
         self.c = self.klien(masuk=True)
+        k = db.sambung()
+        k.execute("DELETE FROM redaksi_diperiksa")
+        k.commit()
+        k.close()
 
     def data(self, **ubah):
         d = {"isian": [self.ISIAN], "samar": "1", "kenal_nama": [self.NAMA]}
@@ -241,8 +245,73 @@ class UjiRute(DasarWeb):
 
     def test_dikembalikan(self):
         j, _, _ = self.kirim({0: "dibeli [NAMA_1] NIK [ANGKA_1]"})
-        self.assertEqual(j.get_json(), {"isian": [
+        self.assertEqual(j.get_json(), {"hemat": 0, "isian": [
             {"nomor": 0, "baru": "dibeli Budi Santoso NIK 7501010101010001", "status": "baik"}]})
+
+    def test_tidak_diperiksa_dua_kali(self):
+        usul = {0: "dibeli [NAMA_1] NIK [ANGKA_1]"}
+        j1, _, _ = self.kirim(usul)
+        self.assertEqual(j1.get_json()["hemat"], 0)
+        j2, tiruan, log = self.kirim()                      # saran lama tampil lagi
+        tiruan.assert_not_called()
+        self.assertEqual(j2.get_json(), dict(j1.get_json(), hemat=1))
+        self.assertIn("isian=0 masuk=0 keluar=0 hemat=1", log)
+        # hasil yang sudah diterapkan juga tidak dikirim lagi, walau nama lain menyusul
+        j3, tiruan, _ = self.kirim(isian=["dibeli Budi Santoso NIK 7501010101010001"])
+        tiruan.assert_not_called()
+        self.assertEqual(j3.get_json()["isian"][0]["baru"],
+                         "dibeli Budi Santoso NIK 7501010101010001")
+
+    def test_hanya_isian_baru_yang_dikirim(self):
+        self.kirim({0: "dibeli [NAMA_1] NIK [ANGKA_1]"})
+        # urutannya bergeser, jadi kodenya sekarang [NAMA_2] dan [ANGKA_2]
+        j, tiruan, _ = self.kirim(
+            {0: "dijual [NAMA_1] no. [ANGKA_1]"},
+            isian=["di jual Siti Aminah no. 12", self.ISIAN],
+            kenal_nama=["Siti Aminah", self.NAMA])
+        self.assertEqual(tiruan.call_args.args, (["di jual [NAMA_1] no. [ANGKA_1]", ""],))
+        self.assertEqual([h["baru"] for h in j.get_json()["isian"]],
+                         ["dijual Siti Aminah no. 12",
+                          "dibeli Budi Santoso NIK 7501010101010001"])
+        self.assertEqual(j.get_json()["hemat"], 1)
+
+    def test_ingatan_tidak_memuat_data_asli(self):
+        self.kirim({0: "dibeli [NAMA_1] NIK [ANGKA_1]"})
+        k = db.sambung()
+        isi = " ".join(str(tuple(b)) for b in k.execute("SELECT * FROM redaksi_diperiksa"))
+        k.close()
+        self.assertIn("dibeli [NAMA_1] NIK [ANGKA_1]", isi)
+        for rahasia in ("Budi", "7501"):
+            self.assertNotIn(rahasia, isi)
+
+    def test_yang_gagal_atau_ditolak_boleh_dicoba_lagi(self):
+        self.kirim(galat=redaksi_ai.Galat("waktu", "Terlalu lama."))
+        _, tiruan, _ = self.kirim({0: "NIK [ANGKA_1] dibeli [NAMA_1]"})
+        tiruan.assert_called_once()
+        _, tiruan, _ = self.kirim()
+        tiruan.assert_called_once()
+
+    def test_yang_ditolak_tidak_tercatat_bersama_yang_diterima(self):
+        dua = [self.ISIAN, "di jual kepada tetangga"]
+        self.kirim({0: "NIK [ANGKA_1] dibeli [NAMA_1]", 1: "dijual kepada tetangga"}, isian=dua)
+        _, tiruan, _ = self.kirim(isian=dua)
+        self.assertEqual(tiruan.call_args.args, (["di beli [NAMA_1] NIK [ANGKA_1]", ""],))
+
+    def test_diperiksa_lagi_bila_model_berganti(self):
+        self.kirim()
+        with mock.patch.dict(os.environ, {"AI_MODEL": "model-lain"}):
+            _, tiruan, _ = self.kirim()
+        tiruan.assert_called_once()
+
+    def test_ingatan_lama_dibuang(self):
+        self.kirim()
+        k = db.sambung()
+        k.execute("UPDATE redaksi_diperiksa SET waktu='2020-01-01 00:00:00'")
+        k.commit()
+        self.kirim(isian=["kalimat lain"])
+        sisa = k.execute("SELECT COUNT(*) FROM redaksi_diperiksa WHERE waktu < '2021'").fetchone()[0]
+        k.close()
+        self.assertEqual(sisa, 0)
 
     def test_tidak_berubah_hanya_rapi(self):
         j, _, _ = self.kirim()
@@ -301,7 +370,7 @@ class UjiRute(DasarWeb):
                 u.join(10)
         self.assertEqual(j.status_code, 503)
         self.assertEqual(hasil, [200, 200])
-        self.assertEqual(self.kirim()[0].status_code, 200)     # jatahnya dilepas lagi
+        self.assertEqual(self.kirim(isian=["kalimat lain"])[0].status_code, 200)   # jatahnya dilepas lagi
 
     def test_perlu_masuk_dan_token(self):
         j, tiruan, _ = self.kirim(tanda="x", c=self.klien())

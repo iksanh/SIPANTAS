@@ -49,6 +49,15 @@ class Galat(Exception):
         self.jenis = jenis
 
 
+def _model():
+    return konfigurasi.ambil("AI_MODEL").strip() or MODEL
+
+
+def versi():
+    """Berganti bila model, ketelitian, atau perintahnya berganti (redaksi_ingat.py)."""
+    return f"{_model()}|{USAHA}|{PERINTAH}"
+
+
 def _klien():
     try:
         import anthropic
@@ -101,7 +110,7 @@ def perbaiki(isian, usaha=USAHA):
     kiriman = [{"nomor": i, "teks": t} for i, t in enumerate(isian) if t.strip()]
     j = _kirim(
         klien,
-        model=konfigurasi.ambil("AI_MODEL").strip() or MODEL,
+        model=_model(),
         max_tokens=MAKS_TOKEN,
         system=PERINTAH,
         messages=[{"role": "user", "content": json.dumps(kiriman, ensure_ascii=False)}],

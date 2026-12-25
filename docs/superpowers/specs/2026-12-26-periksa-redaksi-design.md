@@ -141,9 +141,14 @@ Bagian ini tetap berfungsi tanpa API key dan tanpa internet.
 | `berkas/rute/privasi.py` | Lihat bagian 9 |
 | `requirements.txt`, `.env.contoh`, `deploy/sipantas.env.contoh`, `DEPLOY.md` | Paket `anthropic` dan setelan |
 
-Mengganti penyedia cukup mengganti isi `redaksi_ai.py`. Tidak ada tabel atau kolom baru.
+Mengganti penyedia cukup mengganti isi `redaksi_ai.py`.
 
-**Rute.** Keduanya perlu masuk dan token CSRF, dan tidak menulis ke basis data, seperti
+**Tidak diperiksa dua kali** (ditambahkan atas permintaan pemilik, 26 Desember 2026):
+`berkas/redaksi_ingat.py` dan tabel `redaksi_diperiksa` mengingat sidik isian tersamar
+beserta saran tersamarnya selama 180 hari. Hanya isian baru atau yang berubah yang
+dikirim. Saran yang ditolak otomatis dan pengiriman yang gagal tidak diingat.
+
+**Rute.** Keduanya perlu masuk dan token CSRF, dan tidak mengubah data berkas, seperti
 `/berkas/riwayat/urai`:
 
 - `POST /berkas/redaksi/siapkan` — isian + data pihak dari formulir → teks rapi, teks

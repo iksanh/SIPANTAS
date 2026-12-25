@@ -461,6 +461,11 @@ CREATE TABLE IF NOT EXISTS pengaturan (
   kunci TEXT PRIMARY KEY, nilai TEXT
 );
 
+-- Isian tersamar yang sudah diperiksa AI (redaksi_ingat.py); tidak memuat data asli.
+CREATE TABLE IF NOT EXISTS redaksi_diperiksa (
+  sidik TEXT PRIMARY KEY, hasil TEXT, waktu TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS ix_pihak_berkas ON pihak(berkas_id);
 CREATE INDEX IF NOT EXISTS ix_riwayat_berkas ON riwayat_perolehan(berkas_id, urut);
 CREATE INDEX IF NOT EXISTS ix_dok_berkas ON dokumen_pendukung(berkas_id, urut);
