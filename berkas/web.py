@@ -4037,6 +4037,37 @@ referensi, template, dan pengelolaan akun diurus admin.</p></div></div>"""
     return layout("Pengaturan", isi, pengguna, "/pengaturan", pesan)
 
 
+def _kartu_pemakaian_ai(pakai):
+    """Token dan perkiraan biaya "Periksa redaksi (AI)" (redaksi_pakai.ringkas)."""
+    if not pakai:
+        return ('<div class="kartu"><div class="kosong"><b>Belum ada pemakaian AI yang '
+                'tercatat</b><p>Terisi setelah petugas menekan "Kirim ke AI".</p></div></div>')
+
+    def ribu(n):
+        return f"{n:,}".replace(",", ".")
+
+    def usd(n):
+        return f"${n:.4f}".replace(".", ",")
+    baris = "".join(
+        f'<tr><td>{e(b["nama"])}</td>' + "".join(
+            f'<td class="nomor">{x}</td>' for x in (
+                ribu(b["kirim"]), ribu(b["gagal"]), ribu(b["isian"]), ribu(b["hemat"]),
+                ribu(b["masuk"]), ribu(b["keluar"]),
+                usd(b["biaya"]) + (" +" if b["tanpa_harga"] else ""))) + "</tr>"
+        for b in pakai["baris"])
+    ket = (" Tanda + berarti ada pemakaian model yang harganya tidak diketahui."
+           if any(b["tanpa_harga"] for b in pakai["baris"]) else "")
+    return f"""<div class="kartu"><h2>Pemakaian AI
+<span class="petunjuk" style="font-weight:400">sejak {e(pakai["sejak"])}</span></h2>
+<div class="badan rapat"><div class="tabel-bungkus">
+<table><thead><tr><th>Waktu</th><th>Pengiriman</th><th>Gagal</th><th>Isian dikirim</th>
+<th>Isian dihemat</th><th>Token masuk</th><th>Token keluar</th><th>Perkiraan biaya</th></tr></thead>
+<tbody>{baris}</tbody></table></div>
+<p class="petunjuk" style="padding:.7rem 1rem;margin:0"><b>Isian dihemat</b> sudah pernah diperiksa, jadi tidak
+dikirim lagi. Biaya dihitung dari harga per token dalam dolar AS; tagihan resminya ada di
+Console Anthropic.{ket}</p></div></div>"""
+
+
 def _kartu_phpt(phpt):
     """Alamat dan kunci API aplikasi PHPT (laravel_app) untuk tarik data lewat NIB.
     Kunci tersimpan tidak pernah dicetak ke halaman; isiannya selalu kosong."""
@@ -4078,7 +4109,7 @@ berdasarkan NIB. Hanya admin yang dapat mengubahnya.</p>
 
 
 def halaman_pengaturan(pengguna, peng, daftar_pengguna, pesan=None, ringkas_simpan=None,
-                       phpt=None):
+                       phpt=None, pakai_ai=None):
     if not izin.admin(pengguna):
         return _pengaturan_petugas(pengguna, pesan)
 
@@ -4128,12 +4159,14 @@ dokumen. Yang diubah di sini langsung ikut pada dokumen yang dicetak berikutnya.
                 'tidak tersedia</b></div></div>')
 
     isi = f"""<div class="judul"><div><h1>Pengaturan</h1>
-<p>Identitas kantor, penyimpanan, sambungan PHPT, dan akun petugas.</p></div></div>
+<p>Identitas kantor, penyimpanan, sambungan PHPT, pemakaian AI, dan akun petugas.</p></div></div>
 {_tab("pengaturan", [("p-kantor", "Kantor"), ("p-penyimpanan", "Penyimpanan"),
-                     ("p-phpt", "PHPT"), ("p-pengguna", "Pengguna")])}
+                     ("p-phpt", "PHPT"), ("p-ai", "Pemakaian AI"),
+                     ("p-pengguna", "Pengguna")])}
 <div class="panel" id="p-kantor">{p_kantor}</div>
 <div class="panel" id="p-penyimpanan">{p_simpan}</div>
 <div class="panel" id="p-phpt">{_kartu_phpt(phpt)}</div>
+<div class="panel" id="p-ai">{_kartu_pemakaian_ai(pakai_ai)}</div>
 <div class="panel" id="p-pengguna">{p_pengguna}</div>"""
     return layout("Pengaturan", isi, pengguna, "/pengaturan", pesan)
 

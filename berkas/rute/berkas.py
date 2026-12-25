@@ -12,7 +12,7 @@ import urllib.parse as up
 from flask import Blueprint, abort, g, jsonify, redirect, request
 
 from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, lapang, pbt, redaksi, redaksi_ai,
-               redaksi_ingat, referensi,
+               redaksi_ingat, redaksi_pakai, referensi,
                riwayat_teks, samaran, unggah, web)
 from ..dokumen import foto, konteks, risalah_kolektif, sk_kolektif, terbitkan
 from ..util import ke_int
@@ -203,11 +203,13 @@ def periksa_redaksi():
             usulan, token = redaksi_ai.perbaiki(baru)
         except redaksi_ai.Galat as ex:
             print(f"{catatan} galat={ex.jenis}", flush=True)
+            redaksi_pakai.catat(g.k, g.pengguna["id"], n, len(kenal), ex.token, ex.jenis)
             return jsonify({"galat": str(ex)}), 502
         finally:
             _JATAH_AI.release()
     print(f"{catatan} masuk={token['masuk']} keluar={token['keluar']} hemat={len(kenal)}",
           flush=True)
+    redaksi_pakai.catat(g.k, g.pengguna["id"], n, len(kenal), token)
 
     hasil, ingat = [], []
     for i, asal in enumerate(kiriman):

@@ -14,8 +14,6 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .. import redaksi, redaksi_ai, samaran
 
-HARGA = (0.10, 0.50)        # USD per 1 juta token masuk dan keluar, Haiku 5.5
-
 # Kuitansi (baku) dan kwitansi sama-sama diterima.
 # (kalimat, [(yang salah, yang benar), ...]); tanpa pasangan = tidak boleh berubah
 CONTOH = [
@@ -68,7 +66,7 @@ def satu(usaha, buka):
             terganggu += not ok
         baris.append(f"  {'ok ' if ok else '-- '}{status:6}{i + 1:3}. {asli}\n"
                      + (f"              => {hasil}\n" if hasil != asli else ""))
-    biaya = (token["masuk"] * HARGA[0] + token["keluar"] * HARGA[1]) / 1e6
+    biaya = redaksi_ai.biaya(token) or 0
     n = sum(1 for _, p in CONTOH if p)
     return (f"== effort {usaha}, typo berhuruf besar {'dibuka' if buka else 'tersamar'}: typo benar {benar}/{n}; kalimat benar yang terusik {terganggu}; "
             f"token {token['masuk']}+{token['keluar']}; ${biaya:.5f}; {lama:.1f} dtk\n"

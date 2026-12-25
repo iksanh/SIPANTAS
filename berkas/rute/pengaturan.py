@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 from flask import Blueprint, g, redirect, request
 
-from .. import db, izin, kabar, pemeliharaan, sinkron, web
+from .. import db, izin, kabar, pemeliharaan, redaksi_pakai, sinkron, web
 
 bp = Blueprint("pengaturan", __name__)
 
@@ -26,7 +26,8 @@ def halaman():
     peng = {r["kunci"]: r["nilai"] for r in g.k.execute("SELECT * FROM pengaturan")}
     daftar = [dict(r) for r in g.k.execute("SELECT * FROM pengguna ORDER BY id")]
     return web.halaman_pengaturan(g.pengguna, peng, daftar, kabar.pesan(),
-                                  pemeliharaan.ringkas(), _phpt(peng))
+                                  pemeliharaan.ringkas(), _phpt(peng),
+                                  redaksi_pakai.ringkas(g.k))
 
 
 def _phpt(peng):

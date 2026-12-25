@@ -152,6 +152,7 @@ class UjiSambungan(unittest.TestCase):
             with self.assertRaises(redaksi_ai.Galat) as ex:
                 self.panggil(jawaban([], henti))
             jenis.append(ex.exception.jenis)
+            self.assertEqual(ex.exception.token, {"masuk": 11, "keluar": 7})   # tetap dibayar
         self.assertEqual(len(set(jenis)), 2)
 
     def test_galat_diterjemahkan(self):
@@ -213,6 +214,7 @@ class UjiRute(DasarWeb):
         self.c = self.klien(masuk=True)
         k = db.sambung()
         k.execute("DELETE FROM redaksi_diperiksa")
+        k.execute("DELETE FROM redaksi_pemakaian")
         k.commit()
         k.close()
 
@@ -378,6 +380,50 @@ class UjiRute(DasarWeb):
         j, tiruan, _ = self.kirim(tanda="x", _csrf="")
         self.assertEqual(j.status_code, 400)
         tiruan.assert_not_called()
+
+    def pemakaian(self):
+        k = db.sambung()
+        try:
+            return [dict(b) for b in k.execute("SELECT * FROM redaksi_pemakaian ORDER BY id")]
+        finally:
+            k.close()
+
+    def test_pemakaian_dicatat(self):
+        self.kirim()                                                    # 5 masuk, 3 keluar
+        self.kirim()                                                    # dari ingatan
+        self.kirim(isian=["lain"], galat=redaksi_ai.Galat("terpotong", "x",
+                                                          {"masuk": 40, "keluar": 20}))
+        b = self.pemakaian()
+        self.assertEqual([(x["isian"], x["hemat"], x["masuk"], x["keluar"], x["galat"])
+                          for x in b],
+                         [(1, 0, 5, 3, None), (0, 1, 0, 0, None), (1, 0, 40, 20, "terpotong")])
+        self.assertAlmostEqual(b[0]["biaya"], (5 * 0.10 + 3 * 0.50) / 1e6)
+        self.assertTrue(all(x["pengguna_id"] for x in b))
+
+    def test_halaman_pemakaian(self):
+        k = db.sambung()
+        for waktu, masuk in ((db.sekarang(), 12000), ("2020-01-05 08:00:00", 3000)):
+            k.execute("INSERT INTO redaksi_pemakaian (waktu,isian,hemat,masuk,keluar,biaya) "
+                      "VALUES (?,?,?,?,?,?)", (waktu, 2, 1, masuk, 500, 0.0015))
+        k.commit()
+        k.close()
+        isi = self.c.get("/pengaturan").get_data(as_text=True)
+        self.assertIn('id="p-ai"', isi)
+        baris = re.findall(r"<tr><td>(Hari ini|Bulan ini|Total).*?</tr>", isi, re.S)
+        self.assertEqual(baris, ["Hari ini", "Bulan ini", "Total"])
+        for angka in ("12.000", "15.000", "$0,0015", "$0,0030"):
+            self.assertIn(angka, isi)
+        self.assertNotIn(KUNCI, isi)
+
+    def test_halaman_pemakaian_kosong(self):
+        isi = self.c.get("/pengaturan").get_data(as_text=True)
+        self.assertIn("Belum ada pemakaian AI yang tercatat", isi)
+
+    def test_petugas_tidak_melihat_pemakaian(self):
+        from berkas import web
+        isi = web.halaman_pengaturan({"id": 9, "nama": "Uji", "username": "uji",
+                                      "peran": "petugas"}, {}, [])
+        self.assertNotIn("p-ai", str(isi))
 
     def test_privasi_menyebut_ai(self):
         isi = self.klien().get("/privasi").get_data(as_text=True)
