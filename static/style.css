@@ -1204,6 +1204,8 @@ ol.susun.sibuk{opacity:.55;pointer-events:none}
 table.ocr-pratinjau td{vertical-align:top}
 table.ocr-pratinjau td:first-child{width:2rem}
 table.ocr-pratinjau select{min-width:7rem}
+.redaksi-teks mark{background:var(--ingat-lembut);color:inherit}
+.ocr-pratinjau tr.bentrok .redaksi-teks mark{background:var(--ingat-garis);font-weight:600}
 .redaksi-teks{white-space:pre-wrap;overflow-wrap:anywhere}
 .samar-kunci,.samar-kode,.samar-asing{font:inherit;color:inherit;border:0;border-radius:var(--r-s);padding:0 .2em}
 .samar-kunci,.samar-kode{background:var(--garis)}

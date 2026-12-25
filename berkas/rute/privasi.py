@@ -12,7 +12,7 @@ from .. import konfigurasi, web
 bp = Blueprint("privasi", __name__)
 
 EMAIL_BAWAAN = "iksanhariji@gmail.com"
-DIPERBARUI = "20 Desember 2026"
+DIPERBARUI = "26 Desember 2026"
 
 
 def _isi(email):
@@ -49,6 +49,14 @@ Data dari Google tidak dipakai untuk iklan atau melatih model kecerdasan buatan.
 API Services User Data Policy</a>, termasuk ketentuan Limited Use.</p>
 <p>Izin ini dapat dicabut kapan saja oleh pemilik akun Google di
 <a href="https://myaccount.google.com/permissions">halaman izin akun Google</a>.</p>
+
+<h2>Pemeriksaan ejaan dengan kecerdasan buatan</h2>
+<p>Bila diaktifkan pengelola, petugas dapat memeriksa ejaan uraian riwayat tanah
+dan dokumen pendukung dengan layanan kecerdasan buatan Claude dari Anthropic,
+yang diproses di luar server SIPANTAS. Sebelum dikirim, nama, tanggal, dan nomor
+yang dikenali disamarkan dengan kode, dan petugas melihat dulu teks yang akan
+dikirim. Penyamaran otomatis dapat melewatkan sebagian data, sehingga petugas
+wajib memeriksanya. Usulannya hanya dipakai bila disetujui petugas.</p>
 
 <h2>Penyimpanan dan akses</h2>
 <p>Data disimpan di server SIPANTAS dan di layanan penyimpanan awan yang dipakai

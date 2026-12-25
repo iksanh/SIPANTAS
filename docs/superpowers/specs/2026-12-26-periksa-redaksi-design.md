@@ -220,6 +220,15 @@ Semua data uji fiktif. Uji otomatis tidak memanggil internet; `redaksi_ai` dipal
 Syarat lanjut [U]: minimal 16 kalimat bertypo diperbaiki dengan benar, **tidak ada**
 perubahan makna yang lolos tanpa tanda, dan biaya per berkas tercatat.
 
+**Hasil 26 Desember 2026** (`berkas/perkakas/uji_mutu_redaksi.py`, 16 kalimat bertypo
+dan 4 kalimat yang harus tetap): 16/16 bila typo berhuruf besar dibuka di pratinjau,
+12/16 bila dibiarkan tersamar; tidak ada kalimat benar yang terusik. `low` setara
+dengan `medium`, jadi `low` yang dipakai. Biaya sekitar $0,001 per 20 kalimat.
+
+**Penilaian jawaban** kemudian diperketat dari rancangan: kata apa pun yang ditambah,
+dihapus, atau diganti, selain pembetulan ejaan dan singkatan lazim, menjadi
+«Perubahan besar» dan tidak tercentang.
+
 ## 11. Tahapan
 
 1. **Perapian spasi** beserta tombol dan pratinjaunya. Tanpa AI, langsung berguna.

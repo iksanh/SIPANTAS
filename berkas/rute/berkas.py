@@ -6,11 +6,12 @@ sebelas tabel sekaligus. Penulisannya ada di formulir.py, pemeriksaannya di
 dokumen/konteks.py, perakitan dokumennya di dokumen/terbitkan.py. Yang di
 sini hanya urutan langkahnya.
 """
+import threading
 import urllib.parse as up
 
 from flask import Blueprint, abort, g, jsonify, redirect, request
 
-from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, lapang, pbt, redaksi, referensi,
+from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, lapang, pbt, redaksi, redaksi_ai, referensi,
                riwayat_teks, samaran, unggah, web)
 from ..dokumen import foto, konteks, risalah_kolektif, sk_kolektif, terbitkan
 from ..util import ke_int
@@ -126,6 +127,25 @@ def urai_riwayat():
     return jsonify(riwayat_teks.urai(teks))
 
 
+def _samarkan_kiriman():
+    """Isian formulir -> (teks rapi, bagian tersamar, peta kode, galat).
+
+    Dipakai pratinjau maupun pengiriman, supaya yang dikirim ke AI mustahil
+    berbeda dari yang dilihat petugas."""
+    f = request.form
+    isian = f.getlist("isian")
+    nama, lain, buka, tutup = (f.getlist(x) for x in
+                               ("kenal_nama", "kenal_lain", "buka", "tutup"))
+    if sum(map(len, isian)) > redaksi.BATAS_TEKS:
+        return None, None, None, "Tulisannya terlalu panjang."
+    if sum(map(len, nama + lain + buka + tutup)) > redaksi.BATAS_TEKS:
+        return None, None, None, "Data pihak di formulir terlalu panjang."
+    rapi = [samaran.buang_tak_terlihat(redaksi.rapikan(t)) for t in isian]
+    bagian, peta = samaran.samarkan(rapi, nama + referensi.nama_tempat_dan_pejabat(g.k),
+                                    lain, buka, tutup)
+    return rapi, bagian, peta, None
+
+
 @bp.post("/berkas/redaksi/siapkan")
 def siapkan_redaksi():
     """Isian tab Riwayat atau Dokumen -> teks yang spasinya sudah rapi
@@ -133,28 +153,60 @@ def siapkan_redaksi():
 
     Dengan samar=1 tiap isian juga dipecah menjadi teks biasa dan kode pengganti
     data pemohon (samaran.py), untuk dilihat petugas sebelum dikirim ke AI."""
-    f = request.form
-    isian = f.getlist("isian")
-    if sum(map(len, isian)) > redaksi.BATAS_TEKS:
-        return jsonify({"galat": "Tulisannya terlalu panjang."}), 413
-    rapi = [redaksi.rapikan(t) for t in isian]
-    hasil = [{"nomor": i, "rapi": t} for i, t in enumerate(rapi)]
-    if f.get("samar") != "1":
-        return jsonify({"isian": hasil})
-
-    nama, lain, buka, tutup = (f.getlist(x) for x in
-                               ("kenal_nama", "kenal_lain", "buka", "tutup"))
-    if sum(map(len, nama + lain + buka + tutup)) > redaksi.BATAS_TEKS:
-        return jsonify({"galat": "Data pihak di formulir terlalu panjang."}), 413
-    rapi = [samaran.buang_tak_terlihat(t) for t in rapi]
-    for h, t in zip(hasil, rapi):
-        h["rapi"] = t
-    bagian, _ = samaran.samarkan(rapi, nama + referensi.nama_tempat_dan_pejabat(g.k),
-                                 lain, buka, tutup)
-    for h, b in zip(hasil, bagian):
-        h["bagian"] = b
-    return jsonify({"isian": hasil,
+    if request.form.get("samar") != "1":
+        isian = request.form.getlist("isian")
+        if sum(map(len, isian)) > redaksi.BATAS_TEKS:
+            return jsonify({"galat": "Tulisannya terlalu panjang."}), 413
+        return jsonify({"isian": [{"nomor": i, "rapi": redaksi.rapikan(t)}
+                                  for i, t in enumerate(isian)]})
+    rapi, bagian, _, galat = _samarkan_kiriman()
+    if galat:
+        return jsonify({"galat": galat}), 413
+    return jsonify({"isian": [{"nomor": i, "rapi": t, "bagian": b}
+                              for i, (t, b) in enumerate(zip(rapi, bagian))],
                     "tanda": samaran.tanda([samaran.gabung(b) for b in bagian])})
+
+
+# Tiap permintaan AI menahan satu dari 8 utas server sampai dijawab.
+_JATAH_AI = threading.BoundedSemaphore(2)
+
+
+@bp.post("/berkas/redaksi/periksa")
+def periksa_redaksi():
+    """Kirim teks tersamar ke AI dan kembalikan usulannya dengan data asli.
+
+    `tanda` dari pratinjau harus cocok; kalau tidak, isiannya sudah berubah
+    sejak dilihat petugas dan tidak ada yang dikirim. Tidak menulis ke basis data."""
+    if not redaksi.ai_siap():
+        return jsonify({"galat": "Pemeriksaan dengan AI belum diaktifkan."}), 404
+    rapi, bagian, peta, galat = _samarkan_kiriman()
+    if galat:
+        return jsonify({"galat": galat}), 413
+    kiriman = [samaran.gabung(b) for b in bagian]
+    n = sum(1 for t in kiriman if t.strip())
+    if not n:
+        return jsonify({"galat": "Belum ada isian yang bisa diperiksa."}), 422
+    if samaran.tanda(kiriman) != request.form.get("tanda"):
+        return jsonify({"galat": "Isian berubah sejak pratinjau. Periksa lagi teksnya."}), 409
+    if not _JATAH_AI.acquire(blocking=False):
+        return jsonify({"galat": "AI sedang dipakai petugas lain. Coba lagi sebentar lagi."}), 503
+    catatan = f"redaksi-ai pengguna={g.pengguna['id']} isian={n}"
+    try:
+        usulan, token = redaksi_ai.perbaiki(kiriman)
+    except redaksi_ai.Galat as ex:
+        print(f"{catatan} galat={ex.jenis}", flush=True)
+        return jsonify({"galat": str(ex)}), 502
+    finally:
+        _JATAH_AI.release()
+    print(f"{catatan} masuk={token['masuk']} keluar={token['keluar']}", flush=True)
+
+    hasil = []
+    for i, asal in enumerate(kiriman):
+        jawab = usulan.get(i, asal)
+        status = redaksi.periksa_jawaban(asal, jawab) if jawab != asal else "baik"
+        hasil.append({"nomor": i, "status": status,
+                      "baru": rapi[i] if status == "tolak" else samaran.kembalikan(jawab, peta)})
+    return jsonify({"isian": hasil})
 
 
 # -------------------------------------------------- Risalah & SK kolektif

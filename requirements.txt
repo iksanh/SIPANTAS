@@ -43,6 +43,11 @@ waitress==3.0.2
 google-api-python-client==2.204.1
 google-auth-oauthlib==1.6.0
 
+# Opsional: Periksa redaksi dengan AI (berkas/redaksi_ai.py). Baru dimuat saat
+# dipakai dan hanya bila ANTHROPIC_API_KEY terisi. Yang dikirim hanya teks yang
+# sudah disamarkan (berkas/samaran.py).
+anthropic==2.25.0
+
 # Penggerak PostgreSQL. Hanya perlu bila DB_URL menunjuk postgresql://;
 # tanpa paket ini aplikasi tetap jalan di atas SQLite.
 psycopg[binary]>=3.2.3

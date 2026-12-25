@@ -370,3 +370,20 @@ Cek setelah pembaruan:
 # satu berkas contoh: tekan Siap koreksi di web, lalu
 ls -l /srv/sipantas/SIPANTAS/data/koreksi/
 ```
+
+## 15. Periksa Redaksi dengan AI
+
+Tombol **Periksa redaksi (AI)** di tab Riwayat dan Dokumen mengirim teks yang sudah
+disamarkan ke Claude Haiku (Anthropic). Bawaannya **mati**: tanpa `ANTHROPIC_API_KEY`
+tombolnya tidak tampil dan tidak ada yang dikirim. «Rapikan spasi» selalu tersedia.
+
+**Sebelum mengaktifkan di server**, pastikan kantor mengizinkan teks tersamar diproses
+layanan di luar negeri. Penyamaran tidak menjamin 100%: nama yang tidak dikenal bisa
+lolos bila petugas tidak menutupnya di pratinjau.
+
+Mengaktifkan: buat kunci khusus server di Console Anthropic, pasang batas belanja
+bulanan, isi `ANTHROPIC_API_KEY` di `/etc/sipantas.env`, lalu `systemctl restart sipantas`.
+Mematikan: kosongkan barisnya dan restart; cabut kuncinya di Console bila bocor.
+
+Pemakaian tercatat di `journalctl -u sipantas | grep redaksi-ai`: id petugas, jumlah
+isian, jumlah token, dan jenis galat. Isi teks dan kunci tidak pernah dicatat.

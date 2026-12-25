@@ -1133,11 +1133,16 @@ def _kartu_redaksi(bagian, boleh_ubah):
     AI hanya ada bila kuncinya disetel; pratinjaunya belum mengirim apa pun."""
     if not boleh_ubah:
         return ""
-    ai = ('\n<button type="button" class="btn" data-redaksi-samar>Periksa redaksi (AI)</button>'
-          if redaksi.ai_siap() else "")
-    return f"""<div class="kartu" data-redaksi="{bagian}"><h2>Rapikan spasi</h2><div class="badan">
-<p class="petunjuk" style="margin-top:0">Merapikan spasi ganda dan spasi di sekitar tanda baca.
-Ejaan, nama, dan angka tidak diubah. Hasilnya ditampilkan dulu untuk diperiksa.</p>
+    ai = ket = ""
+    judul = "Rapikan spasi"
+    if redaksi.ai_siap():
+        judul = "Periksa redaksi"
+        ai = '\n<button type="button" class="btn" data-redaksi-samar>Periksa redaksi (AI)</button>'
+        ket = ("<br><b>Periksa redaksi (AI)</b> memperbaiki ejaan dan kalimat. Data yang dikenali "
+               "disamarkan, dan teksnya Anda lihat dulu sebelum dikirim.")
+    return f"""<div class="kartu" data-redaksi="{bagian}"><h2>{judul}</h2><div class="badan">
+<p class="petunjuk" style="margin-top:0"><b>Rapikan spasi</b> hanya merapikan spasi ganda dan spasi di sekitar
+tanda baca. Hasilnya ditampilkan dulu untuk diperiksa.{ket}</p>
 <button type="button" class="btn" data-redaksi-periksa>Rapikan spasi</button>{ai}
 <div data-redaksi-hasil aria-live="polite" style="margin-top:.75rem"></div>
 </div></div>"""

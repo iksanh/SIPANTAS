@@ -2273,6 +2273,42 @@
     return hasil + escOcr(teks.slice(akhir));
   }
 
+  function tandaiBeda(a, b) {
+    /* Kata yang berbeda antara dua teks diberi <mark>: [html lama, html baru]. */
+    var x = a.split(/(\s+)/), y = b.split(/(\s+)/), i, j, t = [];
+    /* awal dan akhir yang sama tidak perlu dibandingkan */
+    var p = 0, q = 0, sama = Math.min(x.length, y.length);
+    while (p < sama && x[p] === y[p]) p++;
+    while (q < sama - p && x[x.length - 1 - q] === y[y.length - 1 - q]) q++;
+    var depan = escOcr(x.slice(0, p).join("")), belakang = escOcr(q ? x.slice(-q).join("") : "");
+    x = x.slice(p, x.length - q);
+    y = y.slice(p, y.length - q);
+    if (x.length * y.length > 1e6) {      // terlalu panjang: tandai seluruh bagian yang berubah
+      return [x, y].map(function (z) { return depan + "<mark>" + escOcr(z.join("")) + "</mark>" + belakang; });
+    }
+    for (i = x.length; i >= 0; i--) {
+      t[i] = [];
+      for (j = y.length; j >= 0; j--) {
+        t[i][j] = i === x.length || j === y.length ? 0 :
+          x[i] === y[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+      }
+    }
+    function tanda(s) { return s ? "<mark>" + escOcr(s) + "</mark>" : ""; }
+    var lama = "", baru = "";
+    i = j = 0;
+    while (i < x.length || j < y.length) {
+      if (i < x.length && j < y.length && x[i] === y[j]) { lama += escOcr(x[i++]); baru += escOcr(y[j++]); }
+      else if (j >= y.length || (i < x.length && t[i + 1][j] >= t[i][j + 1])) lama += tanda(x[i++]);
+      else baru += tanda(y[j++]);
+    }
+    return [depan + lama + belakang, depan + baru + belakang];
+  }
+
+  var KET_REDAKSI = {
+    besar: "Perubahan besar, periksa dulu",
+    tolak: "Saran AI ditolak otomatis, hanya spasinya yang dirapikan"
+  };
+
   function pasangRedaksi() {
     document.querySelectorAll("[data-redaksi]").forEach(function (kartu) {
       var form = kartu.closest("form");
@@ -2298,19 +2334,23 @@
           terisi++;
         });
         pesan(terisi ? "baik" : "ingat",
-          (terisi ? "<b>" + terisi + " isian dirapikan.</b> Periksa isinya, lalu tekan <b>Simpan</b>." :
+          (terisi ? "<b>" + terisi + " isian diubah.</b> Periksa isinya, lalu tekan <b>Simpan</b>." :
             "Tidak ada isian yang diubah.") +
           (lewat ? " " + lewat + " isian dilewati karena berubah sejak diperiksa." : ""));
       }
 
-      function tampilkan(ubah) {
-        if (!ubah.length) { pesan("baik", "Spasinya sudah rapi."); return; }
+      /* ubah: {el, lama, baru, status}; status hanya ada pada usulan AI */
+      function tampilkan(ubah, kosong) {
+        if (!ubah.length) { pesan("baik", kosong); return; }
         wadah.innerHTML = '<div class="tabel-bungkus"><table class="ocr-pratinjau"><thead><tr><th></th>' +
           "<th>No</th><th>Lama</th><th>Baru</th></tr></thead><tbody>" + ubah.map(function (u, i) {
-            return '<tr><td><input type="checkbox" checked data-redaksi-pakai="' + i +
+            var beda = u.status ? tandaiBeda(u.lama, u.baru) : [tandaiSpasi(u.lama), escOcr(u.baru)];
+            var ket = KET_REDAKSI[u.status];
+            return "<tr" + (ket ? ' class="bentrok"' : "") + '><td><input type="checkbox"' +
+              (u.status === "besar" ? "" : " checked") + ' data-redaksi-pakai="' + i +
               '" aria-label="Pakai perubahan ' + (i + 1) + '"></td><td class="nomor">' + (i + 1) +
-              '</td><td class="redaksi-teks">' + tandaiSpasi(u.lama) +
-              '</td><td class="redaksi-teks">' + escOcr(u.baru) + "</td></tr>";
+              '</td><td class="redaksi-teks">' + beda[0] + '</td><td class="redaksi-teks">' + beda[1] +
+              (ket ? '<div class="petunjuk">' + ket + "</div>" : "") + "</td></tr>";
           }).join("") + "</tbody></table></div>" +
           '<button type="button" class="btn utama kecil" data-redaksi-terapkan>Terapkan yang dicentang</button> ' +
           '<button type="button" class="btn kecil" data-redaksi-batal>Batal</button>';
@@ -2324,12 +2364,12 @@
         });
       }
 
-      function siapkan(isian, tambah) {
+      function minta(alamat, isian, tambah) {
         var data = new FormData();
         isian.forEach(function (x) { data.append("isian", x.lama); });
         if (form.elements._csrf) data.set("_csrf", form.elements._csrf.value);
         if (tambah) tambah(data);
-        return fetch("/berkas/redaksi/siapkan", {
+        return fetch("/berkas/redaksi/" + alamat, {
           method: "POST", body: data, credentials: "same-origin",
           headers: { Accept: "application/json" }
         }).then(function (r) {
@@ -2345,30 +2385,36 @@
       /* Nomor permintaan terakhir: jawaban yang datang terlambat diabaikan. */
       var giliran = 0;
 
-      function jalankan(isian, tambah, selesai) {
+      function jalankan(alamat, isian, tambah, selesai, gagal) {
         var ini = ++giliran;
-        return siapkan(isian, tambah).then(function (j) {
+        return minta(alamat, isian, tambah).then(function (j) {
           if (ini === giliran) selesai(j);
         }).catch(function (ex) {
-          if (ini === giliran) pesan("galat", escOcr(ex.message || ex));
+          if (ini !== giliran) return;
+          pesan("galat", escOcr(ex.message || ex));
+          if (gagal) gagal(ex);
         });
+      }
+
+      function susunUbah(isian, daftar, kunci) {
+        var ubah = [];
+        daftar.forEach(function (h) {
+          var x = isian[h.nomor];
+          if (x && h[kunci] !== x.lama) ubah.push({ el: x.el, lama: x.lama, baru: h[kunci], status: h.status });
+        });
+        return ubah;
       }
 
       tombol.addEventListener("click", function () {
         var isian = kumpulkan();
         tombol.disabled = true;
         pesan("", "Memeriksa spasi…");
-        jalankan(isian, null, function (j) {
-          var ubah = [];
-          j.isian.forEach(function (h) {
-            var x = isian[h.nomor];
-            if (x && h.rapi !== x.lama) ubah.push({ el: x.el, lama: x.lama, baru: h.rapi });
-          });
-          tampilkan(ubah);
+        jalankan("siapkan", isian, null, function (j) {
+          tampilkan(susunUbah(isian, j.isian, "rapi"), "Spasinya sudah rapi.");
         }).then(function () { tombol.disabled = false; });
       });
 
-      /* ---- pratinjau teks tersamar; belum ada yang dikirim ke AI ---- */
+      /* ---- pratinjau teks tersamar, lalu pengirimannya ke AI ---- */
       var tombolAi = kartu.querySelector("[data-redaksi-samar]");
       if (!tombolAi) return;
       var buka = {}, tutup = {};          // kunci berawalan ":" supaya kata apa pun aman
@@ -2405,20 +2451,49 @@
             h.bagian.map(potongHtml).join("") + "</td></tr>";
         }).join("");
         if (!baris) { pesan("ingat", "Belum ada isian yang bisa diperiksa."); return; }
-        wadah.innerHTML = '<p class="petunjuk"><b>Teks inilah yang nanti dikirim ke AI. Belum ada yang dikirim.</b> ' +
+        wadah.innerHTML = '<p class="petunjuk"><b>Teks inilah yang akan dikirim ke AI. Belum ada yang dikirim.</b> ' +
           "Kata berwarna perlu dilihat: klik bila itu nama orang atau tempat. Kata lain juga bisa diklik. Kode bergaris bawah bisa diklik " +
           "untuk membukanya, misalnya bila ternyata salah ketik.</p>" +
           '<div class="tabel-bungkus"><table class="ocr-pratinjau"><tbody>' + baris + "</tbody></table></div>" +
-          '<button type="button" class="btn utama kecil" disabled>Kirim ke AI</button> ' +
-          '<button type="button" class="btn kecil" data-redaksi-batal>Batal</button> ' +
-          '<span class="petunjuk">Pengiriman tersedia di tahap berikutnya.</span>';
+          '<button type="button" class="btn utama kecil" data-redaksi-kirim>Kirim ke AI</button> ' +
+          '<button type="button" class="btn kecil" data-redaksi-batal>Batal</button>';
+        wadah.querySelector("[data-redaksi-kirim]").addEventListener("click", function () { kirimAi(j.tanda); });
         wadah.querySelector("[data-redaksi-batal]").addEventListener("click", function () {
           giliran++;
           wadah.innerHTML = "";
         });
       }
 
-      function mintaSamar() { return jalankan(kumpulkan(), tambahPengenal, tampilkanSamar); }
+      function mintaSamar(sesudah) {
+        return jalankan("siapkan", kumpulkan(), tambahPengenal, function (j) {
+          tampilkanSamar(j);
+          if (sesudah) wadah.insertAdjacentHTML("afterbegin", '<div class="pesan ingat"><div>' + escOcr(sesudah) + "</div></div>");
+        });
+      }
+
+      function kirimAi(tanda) {
+        var isian = kumpulkan(), gagal = "";
+        tombol.disabled = tombolAi.disabled = true;
+        pesan("", "Haiku sedang memeriksa…");
+        jalankan("periksa", isian, function (data) {
+          tambahPengenal(data);
+          data.set("tanda", tanda);
+        }, function (j) {
+          var ubah = susunUbah(isian, j.isian, "baru");
+          /* saran yang ditolak tanpa beda spasi tidak punya baris di tabel */
+          var ditolak = j.isian.filter(function (h) { return h.status === "tolak"; }).length -
+            ubah.filter(function (u) { return u.status === "tolak"; }).length;
+          var ket = ditolak ? ditolak + " saran AI ditolak otomatis karena mengubah nama, nomor, atau tanggal. Isiannya tetap." : "";
+          tampilkan(ubah, ket || "Tidak ada yang perlu diperbaiki.");
+          if (ket && ubah.length) wadah.insertAdjacentHTML("afterbegin", '<p class="petunjuk">' + ket + "</p>");
+        }, function (ex) {
+          /* pratinjau dibuat ulang supaya kata yang ditutup petugas tetap tertutup */
+          gagal = ex.message || String(ex);
+        }).then(function () {
+          tombol.disabled = tombolAi.disabled = false;
+          if (gagal) mintaSamar(gagal);
+        });
+      }
 
       wadah.addEventListener("click", function (ev) {
         var b = ev.target.closest("[data-samar-buka], [data-samar-tutup]");
@@ -2432,7 +2507,7 @@
       });
 
       tombolAi.addEventListener("click", function () {
-        buka = {}; tutup = {};
+        buka = {};          // yang ditutup petugas tetap tertutup
         tombolAi.disabled = true;
         pesan("", "Menyamarkan data…");
         mintaSamar().then(function () { tombolAi.disabled = false; });
