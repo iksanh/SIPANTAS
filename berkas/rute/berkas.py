@@ -11,7 +11,7 @@ import urllib.parse as up
 from flask import Blueprint, abort, g, jsonify, redirect, request
 
 from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, lapang, pbt, redaksi, referensi,
-               riwayat_teks, unggah, web)
+               riwayat_teks, samaran, unggah, web)
 from ..dokumen import foto, konteks, risalah_kolektif, sk_kolektif, terbitkan
 from ..util import ke_int
 from .unduhan import _lampiran
@@ -129,12 +129,32 @@ def urai_riwayat():
 @bp.post("/berkas/redaksi/siapkan")
 def siapkan_redaksi():
     """Isian tab Riwayat atau Dokumen -> teks yang spasinya sudah rapi
-    (redaksi.py), urut seperti kirimannya. Tidak menulis apa pun ke basis data."""
-    isian = request.form.getlist("isian")
+    (redaksi.py), urut seperti kirimannya. Tidak menulis apa pun ke basis data.
+
+    Dengan samar=1 tiap isian juga dipecah menjadi teks biasa dan kode pengganti
+    data pemohon (samaran.py), untuk dilihat petugas sebelum dikirim ke AI."""
+    f = request.form
+    isian = f.getlist("isian")
     if sum(map(len, isian)) > redaksi.BATAS_TEKS:
         return jsonify({"galat": "Tulisannya terlalu panjang."}), 413
-    return jsonify({"isian": [{"nomor": i, "rapi": redaksi.rapikan(t)}
-                              for i, t in enumerate(isian)]})
+    rapi = [redaksi.rapikan(t) for t in isian]
+    hasil = [{"nomor": i, "rapi": t} for i, t in enumerate(rapi)]
+    if f.get("samar") != "1":
+        return jsonify({"isian": hasil})
+
+    nama, lain, buka, tutup = (f.getlist(x) for x in
+                               ("kenal_nama", "kenal_lain", "buka", "tutup"))
+    if sum(map(len, nama + lain + buka + tutup)) > redaksi.BATAS_TEKS:
+        return jsonify({"galat": "Data pihak di formulir terlalu panjang."}), 413
+    rapi = [samaran.buang_tak_terlihat(t) for t in rapi]
+    for h, t in zip(hasil, rapi):
+        h["rapi"] = t
+    bagian, _ = samaran.samarkan(rapi, nama + referensi.nama_tempat_dan_pejabat(g.k),
+                                 lain, buka, tutup)
+    for h, b in zip(hasil, bagian):
+        h["bagian"] = b
+    return jsonify({"isian": hasil,
+                    "tanda": samaran.tanda([samaran.gabung(b) for b in bagian])})
 
 
 # -------------------------------------------------- Risalah & SK kolektif

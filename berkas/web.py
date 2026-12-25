@@ -7,7 +7,7 @@ import os
 import re
 import urllib.parse as up
 
-from . import db, foto_hp, izin, jalur, lapang, pemeliharaan, pradaftar, sinkron, util, wilayah
+from . import db, foto_hp, izin, jalur, lapang, pemeliharaan, pradaftar, redaksi, sinkron, util, wilayah
 from . import susun_kelengkapan as SUSUN
 from .baca import ocr
 from .dokumen import foto as foto_lapang, konteks, risalah_kolektif, templat
@@ -1129,13 +1129,16 @@ def _kartu_riwayat_teks():
 def _kartu_redaksi(bagian, boleh_ubah):
     """Kartu "Rapikan spasi" di tab Riwayat dan tab Dokumen (`bagian`: "riwayat"
     atau "dokumen"). Isiannya dikumpulkan app.js (pasangRedaksi), dirapikan
-    /berkas/redaksi/siapkan, lalu dipratinjau sebelum masuk ke formulir."""
+    /berkas/redaksi/siapkan, lalu dipratinjau sebelum masuk ke formulir. Tombol
+    AI hanya ada bila kuncinya disetel; pratinjaunya belum mengirim apa pun."""
     if not boleh_ubah:
         return ""
+    ai = ('\n<button type="button" class="btn" data-redaksi-samar>Periksa redaksi (AI)</button>'
+          if redaksi.ai_siap() else "")
     return f"""<div class="kartu" data-redaksi="{bagian}"><h2>Rapikan spasi</h2><div class="badan">
 <p class="petunjuk" style="margin-top:0">Merapikan spasi ganda dan spasi di sekitar tanda baca.
 Ejaan, nama, dan angka tidak diubah. Hasilnya ditampilkan dulu untuk diperiksa.</p>
-<button type="button" class="btn" data-redaksi-periksa>Rapikan spasi</button>
+<button type="button" class="btn" data-redaksi-periksa>Rapikan spasi</button>{ai}
 <div data-redaksi-hasil aria-live="polite" style="margin-top:.75rem"></div>
 </div></div>"""
 

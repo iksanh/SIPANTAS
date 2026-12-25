@@ -88,16 +88,17 @@ Dikerjakan di server, dengan urutan:
 2. **Tanggal**, misalnya «3 Mei 2005» dan «03-05-2005».
 3. **Semua kata yang mengandung angka:** NIK, nomor surat, tahun, luas. Terbilang dalam
    kurung sesudah angka ikut disamarkan. Satuan seperti «m²» dibiarkan.
-4. **Kata berhuruf besar yang tidak ada di daftar kata umum.** Kata yang berurutan
-   menjadi satu kode. Daftar kata umum (istilah surat dan pertanahan, nama bulan, kata
+4. **Kata berhuruf besar yang tidak ada di daftar kata umum.** Satu kode per kata,
+   supaya membuka satu typo tidak ikut membuka nama di sebelahnya. Daftar kata umum (istilah surat dan pertanahan, nama bulan, kata
    sambung) disusun tangan di kode, bukan diambil dari `data/`.
 
 Kodenya `[NAMA_1]`, `[TANGGAL_1]`, `[ANGKA_1]`. Nilai yang sama mendapat kode yang sama
 dalam satu permintaan. Bila teks asli kebetulan memuat bentuk seperti kode, bagian itu
 ikut disamarkan.
 
-Pasangan kode dan data asli hanya hidup di memori selama permintaan. Tidak dikirim,
-tidak disimpan di basis data, dan tidak dicatat di log.
+Pasangan kode dan data asli hanya hidup di memori selama permintaan. Tidak dikirim ke
+AI, tidak disimpan di basis data, dan tidak dicatat di log. Pasangan itu ditampilkan di
+pratinjau petugas, yang memang sedang mengetik datanya.
 
 **Batasnya.** Nama berhuruf kecil yang tidak ada di formulir bisa lolos; penjaganya
 langkah 1. Nama yang sama dengan kata umum juga bisa lolos. Konteks kalimat tetap

@@ -7,7 +7,14 @@ penyimpanannya lewat Simpan biasa.
 """
 import re
 
+from . import konfigurasi
+
 BATAS_TEKS = 20000          # jumlah karakter semua isian dalam satu permintaan
+
+
+def ai_siap():
+    """Kunci AI terisi. Yang dipakai hanya ada-tidaknya; isinya jangan sampai ke peramban."""
+    return bool(konfigurasi.ambil("ANTHROPIC_API_KEY").strip())
 
 
 def _sela(m):

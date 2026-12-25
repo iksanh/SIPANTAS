@@ -1205,6 +1205,12 @@ table.ocr-pratinjau td{vertical-align:top}
 table.ocr-pratinjau td:first-child{width:2rem}
 table.ocr-pratinjau select{min-width:7rem}
 .redaksi-teks{white-space:pre-wrap;overflow-wrap:anywhere}
+.samar-kunci,.samar-kode,.samar-asing{font:inherit;color:inherit;border:0;border-radius:var(--r-s);padding:0 .2em}
+.samar-kunci,.samar-kode{background:var(--garis)}
+.samar-kode{text-decoration:underline;cursor:pointer}
+.samar-asing{background:var(--ingat-lembut);cursor:pointer}
+[data-samar-tutup]{cursor:pointer}
+span[data-samar-tutup]:hover{background:var(--ingat-lembut)}
 
 /* kartu "Unggah dokumen" (app.js: pasangUnggah) */
 table.ocr-pratinjau tr.bentrok td{background:var(--ingat-lembut)}

@@ -2250,6 +2250,17 @@
     dokumen: 'textarea[name^="baku_"], [name="dokumen_uraian"]'
   };
 
+  /* Isian formulir yang menunjukkan nama orang dan tempat, termasuk yang belum
+     disimpan; dipakai server untuk menyamarkannya (berkas/samaran.py). */
+  var PENGENAL_REDAKSI = {
+    nama: ["penerima_nama", "kuasa_nama", "lain_nama", "bh_wakil_nama", "bh_notaris",
+      "bh_akta_ubah_notaris", "bh_csr_notaris", "pendapat_nama", "sk_pejabat_nama"],
+    lain: ["penerima_alamat", "penerima_ttl", "lain_alamat", "lain_ttl", "bh_kedudukan",
+      "bh_notaris_kota", "bh_akta_ubah_notaris_kota", "bh_csr_notaris_kota",
+      "batas_utara", "batas_timur", "batas_selatan", "batas_barat", "jalan"],
+    awalanNama: "baku_pejabat_", awalanLain: "baku_wilayah_pejabat_"
+  };
+
   function tandaiSpasi(teks) {
     /* Teks lama dengan spasi yang akan dibuang diberi <mark>. */
     var pola = /[^\S\n]{2,}|^[^\S\n]+|[^\S\n]+$|[^\S\n]+(?=[,.;:)])/gm;
@@ -2307,16 +2318,18 @@
         wadah.querySelector("[data-redaksi-batal]").addEventListener("click", function () { wadah.innerHTML = ""; });
       }
 
-      tombol.addEventListener("click", function () {
-        var isian = Array.prototype.map.call(form.querySelectorAll(pemilih), function (el) {
+      function kumpulkan() {
+        return Array.prototype.map.call(form.querySelectorAll(pemilih), function (el) {
           return { el: el, lama: el.value };
         });
+      }
+
+      function siapkan(isian, tambah) {
         var data = new FormData();
         isian.forEach(function (x) { data.append("isian", x.lama); });
         if (form.elements._csrf) data.set("_csrf", form.elements._csrf.value);
-        tombol.disabled = true;
-        pesan("", "Memeriksa spasi…");
-        fetch("/berkas/redaksi/siapkan", {
+        if (tambah) tambah(data);
+        return fetch("/berkas/redaksi/siapkan", {
           method: "POST", body: data, credentials: "same-origin",
           headers: { Accept: "application/json" }
         }).then(function (r) {
@@ -2325,14 +2338,104 @@
           return r.json().catch(function () { throw new Error("Jawaban server tidak terbaca."); });
         }).then(function (j) {
           if (j.galat) throw new Error(j.galat);
+          return j;
+        });
+      }
+
+      /* Nomor permintaan terakhir: jawaban yang datang terlambat diabaikan. */
+      var giliran = 0;
+
+      function jalankan(isian, tambah, selesai) {
+        var ini = ++giliran;
+        return siapkan(isian, tambah).then(function (j) {
+          if (ini === giliran) selesai(j);
+        }).catch(function (ex) {
+          if (ini === giliran) pesan("galat", escOcr(ex.message || ex));
+        });
+      }
+
+      tombol.addEventListener("click", function () {
+        var isian = kumpulkan();
+        tombol.disabled = true;
+        pesan("", "Memeriksa spasi…");
+        jalankan(isian, null, function (j) {
           var ubah = [];
           j.isian.forEach(function (h) {
             var x = isian[h.nomor];
             if (x && h.rapi !== x.lama) ubah.push({ el: x.el, lama: x.lama, baru: h.rapi });
           });
           tampilkan(ubah);
-        }).catch(function (ex) { pesan("galat", escOcr(ex.message || ex)); })
-          .then(function () { tombol.disabled = false; });
+        }).then(function () { tombol.disabled = false; });
+      });
+
+      /* ---- pratinjau teks tersamar; belum ada yang dikirim ke AI ---- */
+      var tombolAi = kartu.querySelector("[data-redaksi-samar]");
+      if (!tombolAi) return;
+      var buka = {}, tutup = {};          // kunci berawalan ":" supaya kata apa pun aman
+
+      function tambahPengenal(data) {
+        data.set("samar", "1");
+        ["nama", "lain"].forEach(function (jenis) {
+          var awalan = jenis === "nama" ? PENGENAL_REDAKSI.awalanNama : PENGENAL_REDAKSI.awalanLain;
+          var pilih = PENGENAL_REDAKSI[jenis].map(function (n) { return '[name="' + n + '"]'; })
+            .concat('[name^="' + awalan + '"]').join(", ");
+          form.querySelectorAll(pilih).forEach(function (el) {
+            if (el.value.trim()) data.append("kenal_" + jenis, el.value);
+          });
+        });
+        Object.keys(buka).forEach(function (k) { data.append("buka", k.slice(1)); });
+        Object.keys(tutup).forEach(function (k) { data.append("tutup", k.slice(1)); });
+      }
+
+      function potongHtml(b) {
+        if (b.kode && b.kunci) return '<span class="samar-kunci" title="' + escOcr(b.asli) + '">' + escOcr(b.kode) + "</span>";
+        if (b.kode) return '<button type="button" class="samar-kode" data-samar-buka="' + escOcr(b.asli) +
+          '" title="' + escOcr(b.asli) + ' — klik untuk membuka">' + escOcr(b.kode) + "</button>";
+        if (b.asing) return '<button type="button" class="samar-asing" data-samar-tutup="' + escOcr(b.teks) +
+          '" title="Tidak dikenal — klik untuk menyamarkan">' + escOcr(b.teks) + "</button>";
+        /* kata umum pun bisa diklik: nama orang kadang sama dengan kata biasa */
+        return b.teks.split(/([^\s\d.,;:()\[\]"'’\/-]+)/).map(function (t, i) {
+          return i % 2 ? '<span data-samar-tutup="' + escOcr(t) + '">' + escOcr(t) + "</span>" : escOcr(t);
+        }).join("");
+      }
+
+      function tampilkanSamar(j) {
+        var baris = j.isian.filter(function (h) { return h.rapi; }).map(function (h, i) {
+          return '<tr><td class="nomor">' + (i + 1) + '</td><td class="redaksi-teks">' +
+            h.bagian.map(potongHtml).join("") + "</td></tr>";
+        }).join("");
+        if (!baris) { pesan("ingat", "Belum ada isian yang bisa diperiksa."); return; }
+        wadah.innerHTML = '<p class="petunjuk"><b>Teks inilah yang nanti dikirim ke AI. Belum ada yang dikirim.</b> ' +
+          "Kata berwarna perlu dilihat: klik bila itu nama orang atau tempat. Kata lain juga bisa diklik. Kode bergaris bawah bisa diklik " +
+          "untuk membukanya, misalnya bila ternyata salah ketik.</p>" +
+          '<div class="tabel-bungkus"><table class="ocr-pratinjau"><tbody>' + baris + "</tbody></table></div>" +
+          '<button type="button" class="btn utama kecil" disabled>Kirim ke AI</button> ' +
+          '<button type="button" class="btn kecil" data-redaksi-batal>Batal</button> ' +
+          '<span class="petunjuk">Pengiriman tersedia di tahap berikutnya.</span>';
+        wadah.querySelector("[data-redaksi-batal]").addEventListener("click", function () {
+          giliran++;
+          wadah.innerHTML = "";
+        });
+      }
+
+      function mintaSamar() { return jalankan(kumpulkan(), tambahPengenal, tampilkanSamar); }
+
+      wadah.addEventListener("click", function (ev) {
+        var b = ev.target.closest("[data-samar-buka], [data-samar-tutup]");
+        if (!b) return;
+        var membuka = b.hasAttribute("data-samar-buka");
+        var kunci = ":" + (membuka ? b.dataset.samarBuka : b.dataset.samarTutup).toLowerCase();
+        var asal = membuka ? tutup : buka, tujuan = membuka ? buka : tutup;
+        /* batalkan pilihan sebelumnya dulu; kalau tidak ada, catat yang baru */
+        if (asal[kunci]) delete asal[kunci]; else tujuan[kunci] = true;
+        mintaSamar();
+      });
+
+      tombolAi.addEventListener("click", function () {
+        buka = {}; tutup = {};
+        tombolAi.disabled = true;
+        pesan("", "Menyamarkan data…");
+        mintaSamar().then(function () { tombolAi.disabled = false; });
       });
     });
   }

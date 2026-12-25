@@ -26,6 +26,15 @@ def semua(k):
     }
 
 
+def nama_tempat_dan_pejabat(k):
+    """Nama desa, kecamatan, dan pejabatnya, untuk disamarkan sebelum teks
+    dikirim ke AI (samaran.py)."""
+    return [r["nama"] for r in k.execute(
+        "SELECT nama FROM ref_kecamatan UNION SELECT nama FROM ref_desa "
+        "UNION SELECT nama FROM ref_desa_pejabat "
+        "UNION SELECT nama_pejabat FROM ref_desa WHERE nama_pejabat IS NOT NULL")]
+
+
 def panitia(k, r):
     d = dict(r)
     d["anggota"] = [dict(a) for a in k.execute(
