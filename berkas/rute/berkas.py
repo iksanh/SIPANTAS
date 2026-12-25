@@ -10,7 +10,7 @@ import urllib.parse as up
 
 from flask import Blueprint, abort, g, jsonify, redirect, request
 
-from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, lapang, pbt, referensi,
+from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, lapang, pbt, redaksi, referensi,
                riwayat_teks, unggah, web)
 from ..dokumen import foto, konteks, risalah_kolektif, sk_kolektif, terbitkan
 from ..util import ke_int
@@ -124,6 +124,17 @@ def urai_riwayat():
     if len(teks) > riwayat_teks.BATAS_TEKS:
         return jsonify({"galat": "Tulisannya terlalu panjang."}), 413
     return jsonify(riwayat_teks.urai(teks))
+
+
+@bp.post("/berkas/redaksi/siapkan")
+def siapkan_redaksi():
+    """Isian tab Riwayat atau Dokumen -> teks yang spasinya sudah rapi
+    (redaksi.py), urut seperti kirimannya. Tidak menulis apa pun ke basis data."""
+    isian = request.form.getlist("isian")
+    if sum(map(len, isian)) > redaksi.BATAS_TEKS:
+        return jsonify({"galat": "Tulisannya terlalu panjang."}), 413
+    return jsonify({"isian": [{"nomor": i, "rapi": redaksi.rapikan(t)}
+                              for i, t in enumerate(isian)]})
 
 
 # -------------------------------------------------- Risalah & SK kolektif

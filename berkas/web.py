@@ -1126,6 +1126,20 @@ def _kartu_riwayat_teks():
         tambahan=tempel)
 
 
+def _kartu_redaksi(bagian, boleh_ubah):
+    """Kartu "Rapikan spasi" di tab Riwayat dan tab Dokumen (`bagian`: "riwayat"
+    atau "dokumen"). Isiannya dikumpulkan app.js (pasangRedaksi), dirapikan
+    /berkas/redaksi/siapkan, lalu dipratinjau sebelum masuk ke formulir."""
+    if not boleh_ubah:
+        return ""
+    return f"""<div class="kartu" data-redaksi="{bagian}"><h2>Rapikan spasi</h2><div class="badan">
+<p class="petunjuk" style="margin-top:0">Merapikan spasi ganda dan spasi di sekitar tanda baca.
+Ejaan, nama, dan angka tidak diubah. Hasilnya ditampilkan dulu untuk diperiksa.</p>
+<button type="button" class="btn" data-redaksi-periksa>Rapikan spasi</button>
+<div data-redaksi-hasil aria-live="polite" style="margin-top:.75rem"></div>
+</div></div>"""
+
+
 def _isi_foto(f):
     """Satu baris foto: gambar kecil + keterangan. Urutan baris = urutan di lampiran."""
     fid = e(f["id"])
@@ -1499,6 +1513,7 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
     # ---- panel: asal tanah
     ha = d["hak_asal"]
     p_asal = f"""{_kartu_riwayat_teks()}
+{_kartu_redaksi("riwayat", boleh_ubah)}
 {ks('riwayat', 'Riwayat perolehan — untuk pemberian hak baru')}
 <div class="badan">
 <div class="baris-dinamis" data-dinamis="riwayat">
@@ -1548,7 +1563,7 @@ sendiri. Baris terakhir otomatis berakhir dengan titik.</div>
     sisa = [x for x in d["dokumen"] if (x["kategori"] or "") not in slot_tampil
             and not _tempat_sisipan(x, slot_tampil)]
     unggah_dok = "" if baru or not boleh_ubah else _panel_unggah(d, baru=False)
-    p_dok = unggah_dok + _bilah_cek_dokumen(boleh_ubah) + f"""{ks('baku', 'Dokumen baku', pilih='slot')}<div class="badan">
+    p_dok = unggah_dok + _bilah_cek_dokumen(boleh_ubah) + _kartu_redaksi("dokumen", boleh_ubah) + f"""{ks('baku', 'Dokumen baku', pilih='slot')}<div class="badan">
 <p class="petunjuk">Satu kesatuan dengan formulir permohonan: slotnya tetap, tinggal diisi.
 Yang dikosongkan tidak ikut tercetak. Seret <b>⠿</b> atau tekan <b>⇄</b> untuk memindahkan
 dokumen ke slot kosong, menyisipkannya di antara dua slot, atau ke Dokumen tambahan. Slot yang

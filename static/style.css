@@ -1204,6 +1204,7 @@ ol.susun.sibuk{opacity:.55;pointer-events:none}
 table.ocr-pratinjau td{vertical-align:top}
 table.ocr-pratinjau td:first-child{width:2rem}
 table.ocr-pratinjau select{min-width:7rem}
+.redaksi-teks{white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* kartu "Unggah dokumen" (app.js: pasangUnggah) */
 table.ocr-pratinjau tr.bentrok td{background:var(--ingat-lembut)}

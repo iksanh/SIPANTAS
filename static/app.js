@@ -2242,6 +2242,101 @@
     });
   }
 
+  /* ------------- rapikan spasi: tab Riwayat dan tab Dokumen ------------- */
+  /* Kartu [data-redaksi] (web._kartu_redaksi). Server hanya merapikan teksnya;
+     yang dicentang diisikan ke formulir, penyimpanannya lewat Simpan biasa. */
+  var ISIAN_REDAKSI = {
+    riwayat: '[name="riwayat_uraian"], [name="riwayat_bukti"]',
+    dokumen: 'textarea[name^="baku_"], [name="dokumen_uraian"]'
+  };
+
+  function tandaiSpasi(teks) {
+    /* Teks lama dengan spasi yang akan dibuang diberi <mark>. */
+    var pola = /[^\S\n]{2,}|^[^\S\n]+|[^\S\n]+$|[^\S\n]+(?=[,.;:)])/gm;
+    var hasil = "", akhir = 0;
+    teks.replace(pola, function (cocok, letak) {
+      hasil += escOcr(teks.slice(akhir, letak)) + "<mark>" + cocok + "</mark>";
+      akhir = letak + cocok.length;
+      return cocok;
+    });
+    return hasil + escOcr(teks.slice(akhir));
+  }
+
+  function pasangRedaksi() {
+    document.querySelectorAll("[data-redaksi]").forEach(function (kartu) {
+      var form = kartu.closest("form");
+      var tombol = kartu.querySelector("[data-redaksi-periksa]");
+      var wadah = kartu.querySelector("[data-redaksi-hasil]");
+      var pemilih = ISIAN_REDAKSI[kartu.dataset.redaksi];
+      if (!form || !tombol || !wadah || !pemilih) return;
+
+      function pesan(kelas, html) {
+        wadah.innerHTML = '<div class="pesan ' + kelas + '" style="margin:0"><div>' + html + "</div></div>";
+      }
+
+      function terapkan(ubah) {
+        var terisi = 0, lewat = 0;
+        ubah.forEach(function (u, i) {
+          var cek = wadah.querySelector('[data-redaksi-pakai="' + i + '"]');
+          if (!cek || !cek.checked) return;
+          if (!form.contains(u.el) || u.el.value !== u.lama) { lewat++; return; }
+          u.el.value = u.baru;
+          u.el.classList.add("tersinkron");
+          picuOcr(u.el, "input");
+          picuOcr(u.el, "change");
+          terisi++;
+        });
+        pesan(terisi ? "baik" : "ingat",
+          (terisi ? "<b>" + terisi + " isian dirapikan.</b> Periksa isinya, lalu tekan <b>Simpan</b>." :
+            "Tidak ada isian yang diubah.") +
+          (lewat ? " " + lewat + " isian dilewati karena berubah sejak diperiksa." : ""));
+      }
+
+      function tampilkan(ubah) {
+        if (!ubah.length) { pesan("baik", "Spasinya sudah rapi."); return; }
+        wadah.innerHTML = '<div class="tabel-bungkus"><table class="ocr-pratinjau"><thead><tr><th></th>' +
+          "<th>No</th><th>Lama</th><th>Baru</th></tr></thead><tbody>" + ubah.map(function (u, i) {
+            return '<tr><td><input type="checkbox" checked data-redaksi-pakai="' + i +
+              '" aria-label="Pakai perubahan ' + (i + 1) + '"></td><td class="nomor">' + (i + 1) +
+              '</td><td class="redaksi-teks">' + tandaiSpasi(u.lama) +
+              '</td><td class="redaksi-teks">' + escOcr(u.baru) + "</td></tr>";
+          }).join("") + "</tbody></table></div>" +
+          '<button type="button" class="btn utama kecil" data-redaksi-terapkan>Terapkan yang dicentang</button> ' +
+          '<button type="button" class="btn kecil" data-redaksi-batal>Batal</button>';
+        wadah.querySelector("[data-redaksi-terapkan]").addEventListener("click", function () { terapkan(ubah); });
+        wadah.querySelector("[data-redaksi-batal]").addEventListener("click", function () { wadah.innerHTML = ""; });
+      }
+
+      tombol.addEventListener("click", function () {
+        var isian = Array.prototype.map.call(form.querySelectorAll(pemilih), function (el) {
+          return { el: el, lama: el.value };
+        });
+        var data = new FormData();
+        isian.forEach(function (x) { data.append("isian", x.lama); });
+        if (form.elements._csrf) data.set("_csrf", form.elements._csrf.value);
+        tombol.disabled = true;
+        pesan("", "Memeriksa spasi…");
+        fetch("/berkas/redaksi/siapkan", {
+          method: "POST", body: data, credentials: "same-origin",
+          headers: { Accept: "application/json" }
+        }).then(function (r) {
+          /* sesi habis dialihkan ke /masuk (303), token basi dijawab 400 */
+          if (r.redirected || r.status === 401 || r.status === 400) throw new Error("Sesi habis — muat ulang halaman lalu masuk lagi.");
+          return r.json().catch(function () { throw new Error("Jawaban server tidak terbaca."); });
+        }).then(function (j) {
+          if (j.galat) throw new Error(j.galat);
+          var ubah = [];
+          j.isian.forEach(function (h) {
+            var x = isian[h.nomor];
+            if (x && h.rapi !== x.lama) ubah.push({ el: x.el, lama: x.lama, baru: h.rapi });
+          });
+          tampilkan(ubah);
+        }).catch(function (ex) { pesan("galat", escOcr(ex.message || ex)); })
+          .then(function () { tombol.disabled = false; });
+      });
+    });
+  }
+
   /* ------------- unggah dokumen: pilah, verifikasi jenis, validasi data ------------- */
   /* Kartu [data-unggah] (web._panel_unggah). Tiga layar dalam satu kartu:
        1. ringkasan  — tiap file dikirim ke /unggah, server membaca & memilah
@@ -4151,6 +4246,7 @@
     pasangGanti();
     pasangUbahHuruf();
     pasangOcr();
+    pasangRedaksi();
     pasangUnggah();
     pasangBacaKtp();
     pasangKolektif();
