@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS ref_desa (
   nama TEXT NOT NULL,
   jenis TEXT NOT NULL DEFAULT 'Desa',         -- Desa | Kelurahan
   kode TEXT,                                  -- kode wilayah Kemendagri
+  kode_bpn TEXT,                              -- delapan angka pertama NIB (nib.py)
   -- Dua kolom di bawah ini salinan pejabat yang sedang aktif di ref_desa_pejabat,
   -- dipelihara wilayah.segarkan(); dokumen membacanya dari sini.
   jabatan_pejabat TEXT NOT NULL DEFAULT 'Kepala Desa',
@@ -1221,6 +1222,7 @@ def migrasi(k):
         _tambah_kolom(k, "pihak_badan_hukum", kolom)
     _tambah_kolom(k, "ref_kecamatan", "kode")
     _tambah_kolom(k, "ref_desa", "kode")
+    _tambah_kolom(k, "ref_desa", "kode_bpn")
     for tabel in ("foto_lapang", "foto_hp"):
         if not kolom_tabel(k, tabel):
             continue                    # basis data lama yang belum melewati SKEMA

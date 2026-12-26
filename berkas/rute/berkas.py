@@ -11,7 +11,7 @@ import urllib.parse as up
 
 from flask import Blueprint, abort, g, jsonify, redirect, request
 
-from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, lapang, pbt, redaksi, redaksi_ai,
+from .. import (aiw, formulir, foto_hp, izin, kabar, koreksi, lapang, nib, pbt, redaksi, redaksi_ai,
                redaksi_ingat, redaksi_pakai, referensi,
                riwayat_teks, samaran, unggah, web)
 from ..dokumen import foto, konteks, risalah_kolektif, sk_kolektif, terbitkan
@@ -115,6 +115,18 @@ def urai_pbt():
     if len(teks) > pbt.BATAS_TEKS:
         return jsonify({"galat": "Teksnya terlalu panjang untuk satu lembar PBT."}), 413
     return jsonify(pbt.urai(teks, referensi.daftar_desa_ocr(g.k)))
+
+
+@bp.get("/berkas/nib/cek")
+def cek_nib():
+    """Berkas lain yang ber-NIB sama, untuk peringatan di formulir. Berkas petugas
+    lain ikut disebut (nomornya saja), karena justru itu yang perlu ketahuan."""
+    daftar = nib.kembar(g.k, request.args.get("nib", ""), ke_int(request.args.get("desa_id")),
+                        ke_int(request.args.get("kecuali")))
+    return jsonify({"kembar": [
+        {"id": b["id"], "nomor_berkas": b["nomor_berkas"], "nib": b["nib"], "desa": b["desa"],
+         "kecamatan": b["kecamatan"],
+         "boleh_buka": izin.boleh_lihat(g.pengguna, b["dibuat_oleh"])} for b in daftar]})
 
 
 @bp.post("/berkas/riwayat/urai")

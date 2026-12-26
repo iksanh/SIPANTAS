@@ -767,6 +767,83 @@
     isi();
   }
 
+  /* ------------- NIB: kode desa terisi sendiri, dan NIB dobel -------------
+     NIB 13 angka = kode BPN desa (8) + nomor bidang (5); lihat berkas/nib.py. */
+  function pasangNib() {
+    var nib = document.getElementById("f_nib"), desa = document.getElementById("f_desa");
+    var wadah = document.querySelector("[data-nib-pesan]");
+    if (!nib || !desa || !wadah || !window.DAFTAR_DESA) return;
+    var otomatis = "", giliran = 0;     // otomatis: isi terakhir yang ditulis di sini
+
+    function angka(s) { return s.replace(/\D/g, ""); }
+    function kode() {
+      var d = window.DAFTAR_DESA.filter(function (x) { return String(x.id) === desa.value; })[0];
+      return d ? d.kode_nib || "" : "";
+    }
+    function tulis(k, urut) {
+      var baru = k.replace(/(..)/g, "$1.") + (urut ? ("0000" + urut).slice(-5) : "");
+      otomatis = baru;
+      if (nib.value !== baru) {
+        nib.value = baru;
+        nib.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+
+    /* Nomor bidang saja -> NIB lengkap. NIB lengkap dari PBT atau PHPT dan NIB
+       elektronik 14 angka tidak disentuh. */
+    function lengkapi() {
+      var k = kode(), a = angka(nib.value);
+      if (!k || !a || /[^\d.\s]/.test(nib.value)) return;
+      if (a.length <= 5) tulis(k, a);
+      else if (a.indexOf(k) === 0 && a.length > 8 && a.length < 13) tulis(k, a.slice(8));
+    }
+    function gantiDesa() {
+      var k = kode(), a = angka(nib.value);
+      /* yang tadi terisi otomatis mengikuti desa yang baru */
+      if (nib.value && nib.value === otomatis) {
+        if (k) tulis(k, a.slice(8));
+        else { nib.value = a.slice(8); otomatis = ""; }
+      } else if (!a && k) tulis(k, "");
+      else lengkapi();
+    }
+
+    function periksa() {
+      var ini = ++giliran, k = kode(), a = angka(nib.value), beda = "";
+      if (k && a.length === 13 && a.indexOf(k) !== 0) {
+        beda = "<b>Kode NIB tidak cocok dengan desanya.</b> Kode desa yang dipilih " +
+          escOcr(k.replace(/(..)(?=.)/g, "$1.")) + ".";
+      }
+      function tampil(dobel) {
+        wadah.hidden = !(beda || dobel);
+        wadah.innerHTML = wadah.hidden ? "" : '<div class="pesan ingat" style="margin:0"><div>' +
+          [beda, dobel].filter(Boolean).join("<br>") + "</div></div>";
+      }
+      tampil("");
+      if (!a || a === k) return;
+      fetch("/berkas/nib/cek?nib=" + encodeURIComponent(nib.value) + "&desa_id=" +
+        encodeURIComponent(desa.value) + "&kecuali=" + encodeURIComponent(wadah.dataset.kecuali), {
+        credentials: "same-origin", headers: { Accept: "application/json" }
+      }).then(function (r) { return r.ok && !r.redirected ? r.json() : { kembar: [] }; })
+        .then(function (j) {
+          if (ini !== giliran || !j.kembar.length) return;
+          tampil("<b>NIB ini sudah dipakai berkas lain:</b> " + j.kembar.map(function (b) {
+            var nama = "Berkas #" + String(b.id).padStart(4, "0") +
+              (b.nomor_berkas ? " (No. " + escOcr(b.nomor_berkas) + ")" : "");
+            return (b.boleh_buka ? '<a href="/berkas/' + b.id + '" target="_blank" rel="noopener">' +
+              nama + "</a>" : nama + ", milik petugas lain") +
+              (b.desa ? ", " + escOcr(b.desa) : "");
+          }).join("; ") + ". Pastikan bukan input dobel.");
+        }).catch(function () { /* peringatan saja; pemeriksaan berkas tetap menyebutnya */ });
+    }
+
+    desa.addEventListener("change", function () { gantiDesa(); periksa(); });
+    nib.addEventListener("change", function () { lengkapi(); periksa(); });
+    /* Ctrl+S menyimpan tanpa meninggalkan kotaknya */
+    if (nib.form) nib.form.addEventListener("submit", function () {
+      if (nib.value !== nib.defaultValue) lengkapi();
+    });
+  }
+
   /* ------------- hitung selisih luas langsung ------------- */
   function pasangLuas() {
     var pbt = document.getElementById("f_luas_pbt");
@@ -1785,6 +1862,7 @@
       desa.value = String(isian.desa_id);
       desa.dataset.terpilih = String(isian.desa_id);
       desa.classList.add("tersinkron");
+      picu(desa, "change");                  // kode NIB dan pemeriksaan dobelnya
       return 1;
     }
 
@@ -4407,6 +4485,7 @@
     pasangBarisDinamis();
     pindahDokumen.pasang();
     pasangWilayah();
+    pasangNib();
     pasangLuas();
     pasangSaring();
     pasangSaringanServer();

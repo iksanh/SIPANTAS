@@ -9,7 +9,7 @@ tanpa perlu melacak mana yang berubah.
 
 Tidak ada HTTP di sini; yang masuk hanya request.form.
 """
-from . import db, foto_hp, izin, lapang, util
+from . import db, foto_hp, izin, lapang, nib, util
 
 _n = util.teks_atau_none
 _i = util.ke_int
@@ -215,7 +215,7 @@ def simpan(k, f, berkas_id=None, pengguna_id=None):
         "rencana_penggunaan,rtrw,kesesuaian,tanggal_peta_analisis,"
         "uraian_penguasaan_fisik,uraian_selisih_luas"),
               (berkas_id, _i(satu("desa_id")), _n(satu("nomor_pbt")), _n(satu("tanggal_pbt")),
-               _n(satu("nib")), _i(satu("luas_pbt")), _i(satu("luas_surat")),
+               _n(nib.untuk_simpan(k, satu("nib"), _i(satu("desa_id")))), _i(satu("luas_pbt")), _i(satu("luas_surat")),
                _n(satu("batas_utara")), _n(satu("batas_timur")), _n(satu("batas_selatan")),
                _n(satu("batas_barat")), _n(satu("penggunaan_sekarang")),
                _n(satu("rencana_penggunaan")), _n(satu("rtrw")), _n(kes),

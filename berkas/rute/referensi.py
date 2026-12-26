@@ -11,7 +11,7 @@ import urllib.parse as up
 
 from flask import Blueprint, g, redirect, request
 
-from .. import (basis, db, izin, kabar, pradaftar, referensi, susun_kelengkapan,
+from .. import (basis, db, izin, kabar, nib, pradaftar, referensi, susun_kelengkapan,
                web, wilayah)
 from ..util import ke_int, teks_atau_none
 
@@ -250,6 +250,25 @@ def simpan_desa():
     wilayah.segarkan(g.k, did)
     g.k.commit()
     return _kembali_wilayah("desa", f"/referensi/desa/{did}")
+
+
+@bp.get("/kode-nib")
+@izin.perlu_admin
+def halaman_kode_nib():
+    return web.halaman_kode_nib(g.pengguna, nib.daftar_kode(g.k), nib.usulan(g.k), kabar.pesan())
+
+
+@bp.post("/kode-nib")
+@izin.perlu_admin
+def simpan_kode_nib():
+    """Isian kode_<id desa>. Yang sah tetap disimpan walau ada yang salah, supaya
+    ratusan isian lain tidak perlu diketik ulang."""
+    masalah = nib.simpan_kode(g.k, {ke_int(n[5:]): t for n, t in request.form.items()
+                                    if n.startswith("kode_") and ke_int(n[5:])})
+    if masalah:
+        teks = "; ".join(masalah[:10]) + (f"; dan {len(masalah) - 10} lagi" if len(masalah) > 10 else "")
+        return _ke("/referensi/kode-nib", "galat=" + up.quote("Belum tersimpan: " + teks))
+    return _ke("/referensi/kode-nib", "baik=" + up.quote("Kode NIB disimpan."))
 
 
 @bp.post("/desa/hapus")

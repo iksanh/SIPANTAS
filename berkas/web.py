@@ -7,7 +7,7 @@ import os
 import re
 import urllib.parse as up
 
-from . import db, foto_hp, izin, jalur, lapang, pemeliharaan, pradaftar, redaksi, sinkron, util, wilayah
+from . import db, foto_hp, izin, jalur, lapang, nib, pemeliharaan, pradaftar, redaksi, sinkron, util, wilayah
 from . import susun_kelengkapan as SUSUN
 from .baca import ocr
 from .dokumen import foto as foto_lapang, konteks, risalah_kolektif, templat
@@ -1460,7 +1460,8 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
         f'{"  (" + e(r["nama_pejabat"]) + ")" if r["nama_pejabat"] else ""}</option>'
         for r in ref["desa"])
     desa_json = json.dumps([{"id": r["id"], "nama": r["nama"], "jenis": r["jenis"],
-                             "kecamatan_id": r["kecamatan_id"], "pejabat": r["nama_pejabat"] or ""}
+                             "kecamatan_id": r["kecamatan_id"], "pejabat": r["nama_pejabat"] or "",
+                             "kode_nib": r["kode_bpn"] or ""}
                             for r in ref["desa"]], ensure_ascii=False)
     p_tanah = f"""{_kartu_pbt()}
 
@@ -1476,8 +1477,11 @@ def halaman_form(k, pengguna, d, ref, masalah=None, terbit=None, pesan=None,
 <div class="grid g3">
   {bidang("Nomor Peta Bidang Tanah", "nomor_pbt", t.get("nomor_pbt"), wajib=True)}
   {bidang("Tanggal PBT", "tanggal_pbt", t.get("tanggal_pbt"), "date")}
-  {bidang("NIB", "nib", t.get("nib"), wajib=True)}
+  {bidang("NIB", "nib", t.get("nib"), wajib=True, atribut='autocomplete="off"',
+          petunjuk="pilih desanya dulu, lalu cukup ketik nomor bidangnya, mis. 571")}
 </div>
+<div data-nib-pesan data-kecuali="{e(d.get("id") or "")}" aria-live="polite" hidden
+  style="margin-top:.6rem"></div>
 <div class="grid g3" style="margin-top:.75rem">
   {bidang("Luas hasil ukur (m²)", "luas_pbt", t.get("luas_pbt"), "number", wajib=True,
           petunjuk="angka saja — terbilang dihitung otomatis")}
@@ -3300,7 +3304,10 @@ def _tabel_desa(data, boleh_ubah=True):
 <th>Riwayat</th><th></th></tr></thead>
 <tbody>{"".join(tr)}</tbody></table></div>
 <div class="tak-cocok" hidden>Tidak ada desa yang cocok.</div>"""
-    return f"""<div class="badan rapat">
+    kode_nib = ('<div style="padding:.8rem 1rem 0"><a class="btn" href="/referensi/kode-nib">Kode NIB per desa</a> '
+                '<span class="petunjuk">delapan angka pertama NIB, terisi otomatis di formulir '
+                'berkas</span></div>' if boleh_ubah else "")
+    return f"""<div class="badan rapat">{kode_nib}
 {_saring("tabel-desa", "Cari kecamatan, desa, atau nama pejabat…", len(baris), "desa")}
 <div class="tapis-lipat" data-tapis="tabel-desa" role="group"
      aria-label="Saring menurut pejabat">{tapis}</div>
@@ -3506,6 +3513,40 @@ sudah tersimpan — jabatannya yang perlu disesuaikan di bawah.</span></div>
 {_baris_pejabat(d, None, jabatan)}
 </div></section>"""
     return layout(nama, isi, pengguna, "/referensi", pesan)
+
+
+def halaman_kode_nib(pengguna, daftar, usulan, pesan=None):
+    """Kode wilayah BPN tiap desa. Desa tanpa kode diisi usulan dari NIB yang sudah
+    tercatat; baru berlaku setelah admin menekan Simpan."""
+    tr = []
+    for d in daftar:
+        kode, n = usulan.get(d["id"], (None, 0))
+        ket = (f'<span class="cap kuning">usulan dari {n} berkas</span>' if kode else
+               "" if d["kode_bpn"] else '<span class="cap abu">belum diisi</span>')
+        nama = f'{d["jenis"]} {d["nama"]}'
+        tr.append(
+            f'<tr data-cari="{e((d["kecamatan"] + " " + nama).lower())}">'
+            f'<td class="redup">{e(d["kecamatan"])}</td><td><b>{e(nama)}</b></td>'
+            f'<td><input name="kode_{d["id"]}" value="{e(nib.bertitik(d["kode_bpn"] or kode))}" '
+            f'inputmode="decimal" maxlength="14" autocomplete="off" style="max-width:9rem" '
+            f'aria-label="Kode NIB {e(nama)}"></td><td>{ket}</td></tr>')
+    terisi = sum(1 for d in daftar if d["kode_bpn"])
+    isi = f"""<div class="judul"><div><h1>Kode NIB per desa</h1>
+<p>{terisi} dari {len(daftar)} desa/kelurahan sudah tersimpan.</p></div>
+<div class="aksi"><a class="btn" href="/referensi?buka=desa#b-desa">Kembali ke daftar</a></div></div>
+<div class="kartu"><div class="badan"><p class="petunjuk" style="margin:0">Isi <b>delapan angka
+pertama NIB</b> di tiap desa, misalnya dari Peta Bidang Tanah yang sudah terbit. Ini kode wilayah
+<b>BPN</b>, bukan kode Kemendagri 75.03. Yang bertanda <b>usulan</b> diambil dari NIB pada berkas
+yang sudah ada; periksa dulu, lalu tekan Simpan.</p></div></div>
+<form method="post" action="/referensi/kode-nib"><div class="kartu"><div class="badan rapat">
+{_saring("tabel-kode-nib", "Cari kecamatan atau desa…", len(daftar), "desa")}
+<div class="tabel-bungkus" id="tabel-kode-nib"><table class="tabel-isian"><thead><tr>
+<th>Kecamatan</th><th>Desa/Kelurahan</th><th>Kode NIB</th><th></th></tr></thead>
+<tbody>{"".join(tr)}</tbody></table></div>
+<div class="tak-cocok" hidden>Tidak ada desa yang cocok.</div>
+<div style="padding:.8rem 1rem"><button class="btn utama">Simpan semua kode</button></div>
+</div></div></form>"""
+    return layout("Kode NIB per desa", isi, pengguna, "/referensi", pesan)
 
 
 def _baris_pejabat(d, p, jabatan):

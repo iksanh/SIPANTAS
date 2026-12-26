@@ -9,7 +9,7 @@ import re
 
 from .. import db
 from . import foto
-from .. import util
+from .. import nib, util
 
 
 # ------------------------------------------------------------------ muat
@@ -837,6 +837,11 @@ def periksa(k, berkas_id):
         m.append(("galat", "Luas hasil pengukuran (Peta Bidang Tanah) belum diisi."))
     if not t.get("nomor_pbt") or not t.get("nib"):
         m.append(("galat", "Nomor Peta Bidang Tanah dan NIB wajib diisi."))
+    dobel = nib.kembar(k, t.get("nib"), t.get("desa_id"), berkas_id)
+    if dobel:
+        m.append(("peringatan", "NIB sama dengan berkas lain: " + ", ".join(
+            f"#{b['id']:04d}" + (f" (No. {b['nomor_berkas']})" if b["nomor_berkas"] else "")
+            for b in dobel) + ". Pastikan bukan input dobel."))
     kosong = [n for n in ("batas_utara", "batas_timur", "batas_selatan", "batas_barat")
               if not (t.get(n) or "").strip()]
     if kosong:
